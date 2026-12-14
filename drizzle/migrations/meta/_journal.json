@@ -57,6 +57,13 @@
       "when": 1794574630854,
       "tag": "0007_ticket_email_retry",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797280206127,
+      "tag": "0008_staff_intro_media",
+      "breakpoints": true
     }
   ]
 }

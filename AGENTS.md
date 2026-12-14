@@ -10,4 +10,5 @@
 
 - Find A Raver outreach (buyer invites + new-raver alerts) runs in one idempotent, batched function triggered by Partner/staff page visits, with signed opt-out links, so no cron is needed.
 - Ticket email delivery is tracked on payment_intents (claimed only after the provider accepts); retry-ticket-emails retries undelivered orders on page visits with a lease and limit pause, and marketing outreach yields to it so tickets are never starved.
-- Serve intro footage through a Lovable Assets pointer, preserve its full frame, and finish on the video's ended event rather than a fixed timer so replacement clips play completely.
+- Read intro configuration from public.site_intro at runtime, falling back to the bundled Lovable Assets pointer; preserve the full frame, end videos on ended, and time pictures after load.
+- Intro uploads use intro-media with admin-only inserts and publish_site_intro validating stored MIME type before atomic replacement; mount management at /staff/intro independently of ticket records.

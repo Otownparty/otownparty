@@ -547,6 +547,34 @@ export type Database = {
         }
         Relationships: []
       }
+      site_intro: {
+        Row: {
+          filename: string
+          id: boolean
+          image_seconds: number
+          media_type: string
+          storage_path: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          filename: string
+          id?: boolean
+          image_seconds?: number
+          media_type: string
+          storage_path: string
+          updated_at?: string
+        }
+        Update: {
+          filename?: string
+          id?: boolean
+          image_seconds?: number
+          media_type?: string
+          storage_path?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ticket_banner: {
         Row: {
           enabled: boolean
@@ -808,6 +836,10 @@ export type Database = {
       }
       publish_event_edition: { Args: { p_details: Json }; Returns: undefined }
       publish_gallery_import: { Args: { p_id: string }; Returns: undefined }
+      publish_site_intro: {
+        Args: { p_filename: string; p_image_seconds?: number; p_path: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "scanner"

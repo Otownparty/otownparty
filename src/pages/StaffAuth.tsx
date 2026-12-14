@@ -15,6 +15,13 @@ const toEmail = (input: string) => {
 
 const TILES = [
   {
+    key: "intro",
+    label: "Intro update",
+    desc: "Upload a welcome video or picture",
+    icon: ImagePlus,
+    path: "/staff/intro",
+  },
+  {
     key: "gallery",
     label: "Gallery update",
     desc: "Photographer links & edition photos",

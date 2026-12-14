@@ -11,3 +11,6 @@
 - [x] Live edition details across pages, payments, records, scanner and emails
 - [x] Verified authenticated upload, publishing, public readback, mobile layout, admin permissions and Cloudflare-origin requests
 - [ ] Verify the updated live Cloudflare site — waits on the owner's deployment; static link-preview metadata requires a hosting-side solution
+
+- [ ] Staff intro uploads, preview and runtime publishing
+- [ ] Verify intro permissions and image/video playback

@@ -2,8 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SkipForward, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import introVideo from "@/assets/otown-intro.mp4.asset.json";
+import { useSiteIntro } from "@/hooks/useSiteIntro";
 
 const IntroSplash = ({ onDone }: { onDone: () => void }) => {
+  const intro = useSiteIntro();
+  const media = intro.data ?? { url: introVideo.url, media_type: "video", image_seconds: 5 };
+  const [pictureLoaded, setPictureLoaded] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [muted, setMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -16,6 +20,12 @@ const IntroSplash = ({ onDone }: { onDone: () => void }) => {
     setExiting(true);
     exitTimer.current = setTimeout(() => doneRef.current(), 600);
   }, []);
+
+  useEffect(() => {
+    if (intro.isPending || media.media_type !== "image" || !pictureLoaded) return;
+    const timer = setTimeout(finish, media.image_seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [intro.isPending, media.media_type, media.image_seconds, pictureLoaded, finish]);
 
   useEffect(() => {
     return () => {
@@ -41,9 +51,15 @@ const IntroSplash = ({ onDone }: { onDone: () => void }) => {
     <div
       className={`fixed inset-0 z-[9999] overflow-hidden bg-background transition-opacity duration-[600ms] motion-reduce:transition-none ${exiting ? "pointer-events-none opacity-0" : "opacity-100"}`}
     >
-      <video
+      {!intro.isPending && (media.media_type === "image" ? <img
+        src={media.url}
+        alt="Otown Party intro picture"
+        onLoad={() => setPictureLoaded(true)}
+        onError={finish}
+        className="absolute inset-0 h-full w-full object-contain"
+      /> : <video
         ref={videoRef}
-        src={introVideo.url}
+        src={media.url}
         autoPlay
         muted={muted}
         playsInline
@@ -53,10 +69,10 @@ const IntroSplash = ({ onDone }: { onDone: () => void }) => {
         onVolumeChange={() => setMuted(videoRef.current?.muted ?? true)}
         aria-label="Otown Party intro video"
         className="absolute inset-0 h-full w-full object-contain"
-      />
+      />)}
       {!exiting && (
         <div className="absolute inset-x-0 bottom-8 z-20 flex justify-center gap-3 px-4 pb-[env(safe-area-inset-bottom)] sm:bottom-10">
-          <Button
+          {media.media_type === "video" && !intro.isPending && <Button
             variant="outline"
             onClick={toggleSound}
             aria-label={muted ? "Tap to enable sound" : "Mute intro"}
@@ -64,7 +80,7 @@ const IntroSplash = ({ onDone }: { onDone: () => void }) => {
           >
             {muted ? <VolumeX /> : <Volume2 />}
             {muted ? "Tap for sound" : "Mute"}
-          </Button>
+          </Button>}
           <Button
             variant="outline"
             onClick={finish}
