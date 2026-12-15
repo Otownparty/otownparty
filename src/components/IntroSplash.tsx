@@ -6,7 +6,12 @@ import { useSiteIntro } from "@/hooks/useSiteIntro";
 
 const IntroSplash = ({ onDone }: { onDone: () => void }) => {
   const intro = useSiteIntro();
-  const media = intro.data ?? { url: introVideo.url, media_type: "video", image_seconds: 5 };
+  const initialMedia = useRef<{ url: string; media_type: string; image_seconds: number } | null>(null);
+  if (!intro.isPending && !initialMedia.current) {
+    initialMedia.current = intro.data ?? { url: introVideo.url, media_type: "video", image_seconds: 5 };
+  }
+  const media = initialMedia.current ?? { url: introVideo.url, media_type: "video", image_seconds: 5 };
+  const loading = !initialMedia.current;
   const [pictureLoaded, setPictureLoaded] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -22,10 +27,10 @@ const IntroSplash = ({ onDone }: { onDone: () => void }) => {
   }, []);
 
   useEffect(() => {
-    if (intro.isPending || media.media_type !== "image" || !pictureLoaded) return;
+    if (loading || media.media_type !== "image" || !pictureLoaded) return;
     const timer = setTimeout(finish, media.image_seconds * 1000);
     return () => clearTimeout(timer);
-  }, [intro.isPending, media.media_type, media.image_seconds, pictureLoaded, finish]);
+  }, [loading, media.media_type, media.image_seconds, pictureLoaded, finish]);
 
   useEffect(() => {
     return () => {
@@ -51,7 +56,7 @@ const IntroSplash = ({ onDone }: { onDone: () => void }) => {
     <div
       className={`fixed inset-0 z-[9999] overflow-hidden bg-background transition-opacity duration-[600ms] motion-reduce:transition-none ${exiting ? "pointer-events-none opacity-0" : "opacity-100"}`}
     >
-      {!intro.isPending && (media.media_type === "image" ? <img
+      {!loading && (media.media_type === "image" ? <img
         src={media.url}
         alt="Otown Party intro picture"
         onLoad={() => setPictureLoaded(true)}
@@ -72,7 +77,7 @@ const IntroSplash = ({ onDone }: { onDone: () => void }) => {
       />)}
       {!exiting && (
         <div className="absolute inset-x-0 bottom-8 z-20 flex justify-center gap-3 px-4 pb-[env(safe-area-inset-bottom)] sm:bottom-10">
-          {media.media_type === "video" && !intro.isPending && <Button
+          {media.media_type === "video" && !loading && <Button
             variant="outline"
             onClick={toggleSound}
             aria-label={muted ? "Tap to enable sound" : "Mute intro"}

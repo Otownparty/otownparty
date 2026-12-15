@@ -12,3 +12,4 @@
 - Ticket email delivery is tracked on payment_intents (claimed only after the provider accepts); retry-ticket-emails retries undelivered orders on page visits with a lease and limit pause, and marketing outreach yields to it so tickets are never starved.
 - Read intro configuration from public.site_intro at runtime, falling back to the bundled Lovable Assets pointer; preserve the full frame, end videos on ended, and time pictures after load.
 - Intro uploads use intro-media with admin-only inserts and publish_site_intro validating stored MIME type before atomic replacement; mount management at /staff/intro independently of ticket records.
+- Freeze the resolved intro media per splash mount so background refreshes cannot interrupt playback; fetch the latest published choice for subsequent visits.
