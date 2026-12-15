@@ -64,6 +64,13 @@
       "when": 1797280206127,
       "tag": "0008_staff_intro_media",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797368605459,
+      "tag": "0009_vendor_registration_settings",
+      "breakpoints": true
     }
   ]
 }

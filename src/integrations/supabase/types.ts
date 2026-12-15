@@ -42,6 +42,7 @@ export type Database = {
           details: NonNullable<Json>
           edition: string
           updated_at: string
+          vendor_options: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
@@ -49,12 +50,14 @@ export type Database = {
           details?: NonNullable<Json>
           edition: string
           updated_at?: string
+          vendor_options?: NonNullable<Json>
         }
         Update: {
           active?: boolean
           details?: NonNullable<Json>
           edition?: string
           updated_at?: string
+          vendor_options?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -827,6 +830,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      get_vendor_settings: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -838,6 +842,10 @@ export type Database = {
       publish_gallery_import: { Args: { p_id: string }; Returns: undefined }
       publish_site_intro: {
         Args: { p_filename: string; p_image_seconds?: number; p_path: string }
+        Returns: undefined
+      }
+      save_vendor_settings: {
+        Args: { p_edition: string; p_options: Json }
         Returns: undefined
       }
     }

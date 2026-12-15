@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { VendorOption, VendorSettings } from "@/lib/vendor-settings";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -20,33 +22,7 @@ const loadPaystackScript = () =>
     document.head.appendChild(s);
   });
 
-type CategoryOption = {
-  label: string;
-  price: number;
-  spots: number | null; // null = unlimited
-  key: string;
-};
-
-const CONSUMABLE_OPTIONS: CategoryOption[] = [
-  { key: "food", label: "Food", price: 60000, spots: 3 },
-  { key: "healthy_meals_pastries", label: "Healthy Meals / Pastries", price: 50000, spots: 1 },
-  { key: "shawarma_chicken_grills", label: "Shawarma / Chicken & Chips / Grills", price: 50000, spots: 1 },
-  { key: "ice_cream", label: "Ice Cream", price: 50000, spots: 1 },
-  { key: "popcorn_parfait", label: "Popcorn and Parfait", price: 50000, spots: 1 },
-  { key: "pepper_soup", label: "Pepper Soup", price: 40000, spots: 1 },
-  { key: "suya", label: "Suya", price: 30000, spots: 1 },
-  { key: "asun", label: "Asun", price: 30000, spots: 1 },
-  { key: "snail_peppered_chicken", label: "Snail", price: 40000, spots: 1 },
-  { key: "coffee", label: "Coffee", price: 40000, spots: 1 },
-  { key: "shisha", label: "Shisha", price: 50000, spots: 2 },
-];
-
-const NON_CONSUMABLE_OPTIONS: CategoryOption[] = [
-  { key: "jewelry_accessories", label: "Jewelry / Accessories", price: 30000, spots: 1 },
-  { key: "perfumes_fragrances", label: "Perfumes / Fragrances", price: 30000, spots: 1 },
-  { key: "clothes_streetwear", label: "Clothes / Streetwear / Vintage Gear", price: 40000, spots: null },
-  { key: "other_non_consumable", label: "Other", price: 40000, spots: null },
-];
+type CategoryOption = VendorOption;
 
 const Vendor = () => {
   const { event: nextEdition } = useEventEdition();
@@ -55,8 +31,18 @@ const Vendor = () => {
   const [loading, setLoading] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [showRules, setShowRules] = useState(false);
-  const [spotCounts, setSpotCounts] = useState<Record<string, number>>({});
-  const [spotsLoading, setSpotsLoading] = useState(true);
+  const availability = useQuery({ queryKey: ['vendor-availability', currentEdition], refetchInterval: 30000, queryFn: async () => {
+    const { data, error } = await supabase.rpc('get_vendor_settings');
+    if (error) throw error;
+    if (!data) throw new Error('Vendor settings are unavailable.');
+    return data as unknown as VendorSettings;
+  }});
+  const settingsReady = availability.data?.edition === currentEdition && !availability.isError;
+  const spotCounts = settingsReady ? availability.data.counts : {};
+  const spotsLoading = !settingsReady;
+  const allOptions = settingsReady ? availability.data.options : [];
+  const CONSUMABLE_OPTIONS = allOptions.filter(o => o.category === 'Consumable');
+  const NON_CONSUMABLE_OPTIONS = allOptions.filter(o => o.category === 'Non-Consumable');
 
   const [form, setForm] = useState({
     brandName: "",
@@ -74,27 +60,6 @@ const Vendor = () => {
   const set = (field: string, value: string) =>
     setForm((f) => ({ ...f, [field]: value }));
 
-  // Fetch current spot counts from database
-  useEffect(() => {
-    let alive = true;
-    const fetchSpots = async () => {
-      setSpotsLoading(true);
-      setSpotCounts({});
-      try {
-        const { data, error } = await supabase.functions.invoke("vendor-availability");
-        if (error) throw error;
-        if (data?.error) throw new Error(data.error);
-        if (alive && data?.edition === currentEdition) setSpotCounts(data.counts ?? {});
-      } catch (err) {
-        console.error("Failed to fetch spots:", err);
-      } finally {
-        if (alive) setSpotsLoading(false);
-      }
-    };
-    void fetchSpots();
-    return () => { alive = false; };
-  }, [currentEdition]);
-
   const getSelectedOption = (): CategoryOption | null => {
     const all = [...CONSUMABLE_OPTIONS, ...NON_CONSUMABLE_OPTIONS];
     return all.find((o) => o.key === form.subCategoryKey) || null;
@@ -110,12 +75,13 @@ const Vendor = () => {
   const getSpotLabel = (option: CategoryOption): string => {
     if (option.spots === null) return "";
     const taken = spotCounts[option.key] || 0;
-    const remaining = option.spots - taken;
+    const remaining = Math.max(0, option.spots - taken);
     return `${taken}/${option.spots} spots taken${remaining === 0 ? " — SOLD OUT" : ""}`;
   };
 
   const handleProceed = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!settingsReady) return toast.error("Vendor settings are unavailable. Refresh and try again.");
 
     if (!form.brandName.trim()) return toast.error("Brand name is required");
     if (!form.brandDescription.trim()) return toast.error("Brand description is required");
@@ -283,7 +249,7 @@ const Vendor = () => {
                         soldOut ? "bg-red-400" : "bg-primary"
                       }`}
                       style={{
-                        width: `${Math.min(((spotCounts[opt.key] || 0) / opt.spots) * 100, 100)}%`,
+                        width: `${Math.min(((spotCounts[opt.key] || 0) / Math.max(1, opt.spots)) * 100, 100)}%`,
                       }}
                     />
                   </div>
@@ -481,6 +447,7 @@ const Vendor = () => {
               </div>
             </div>
 
+            {!settingsReady && <p role="alert" className="text-muted-foreground">{availability.isError ? 'Could not load vendor prices and slots.' : 'Loading vendor prices and slots…'} <button type="button" className="text-primary" onClick={() => void availability.refetch()}>Refresh availability</button></p>}
             {/* Business Category */}
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
@@ -573,7 +540,7 @@ const Vendor = () => {
             </div>
 
             {/* Submit */}
-            <button type="submit" disabled={loading || !agreed}
+            <button type="submit" disabled={loading || !agreed || !settingsReady}
               className="w-full py-4 rounded-lg bg-primary text-primary-foreground font-display font-bold text-sm uppercase tracking-wider hover:brightness-110 transition disabled:opacity-50">
               {loading ? "Processing…" : `Proceed to Payment${getPrice() > 0 ? ` — ₦${getPrice().toLocaleString()}` : ""}`}
             </button>

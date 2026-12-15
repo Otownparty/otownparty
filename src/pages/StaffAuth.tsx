@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Loader2, Ticket, Heart, ScanLine, Mail, LogOut, ImagePlus } from "lucide-react";
+import { Loader2, Ticket, Heart, ScanLine, Mail, LogOut, ImagePlus, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/components/ui/sonner";
@@ -14,6 +14,7 @@ const toEmail = (input: string) => {
 };
 
 const TILES = [
+  { key: "vendors", label: "Vendor settings", desc: "Edit registration prices & slots", icon: Store, path: "/staff/vendors" },
   {
     key: "intro",
     label: "Intro update",

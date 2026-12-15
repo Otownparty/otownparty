@@ -1,40 +1,34 @@
 // Initialize a Paystack payment for vendor application.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-const VENDOR_OPTIONS: Record<string, { category: string; label: string; amount: number }> = {
-  food: { category: "Consumable", label: "Food", amount: 60000_00 },
-  healthy_meals_pastries: { category: "Consumable", label: "Healthy Meals / Pastries", amount: 50000_00 },
-  shawarma_chicken_grills: { category: "Consumable", label: "Shawarma / Chicken & Chips / Grills", amount: 50000_00 },
-  ice_cream: { category: "Consumable", label: "Ice Cream", amount: 50000_00 },
-  popcorn_parfait: { category: "Consumable", label: "Popcorn and Parfait", amount: 50000_00 },
-  pepper_soup: { category: "Consumable", label: "Pepper Soup", amount: 40000_00 },
-  suya: { category: "Consumable", label: "Suya", amount: 30000_00 },
-  asun: { category: "Consumable", label: "Asun", amount: 30000_00 },
-  snail_peppered_chicken: { category: "Consumable", label: "Snail", amount: 40000_00 },
-  coffee: { category: "Consumable", label: "Coffee", amount: 40000_00 },
-  shisha: { category: "Consumable", label: "Shisha", amount: 50000_00 },
-  jewelry_accessories: { category: "Non-Consumable", label: "Jewelry / Accessories", amount: 30000_00 },
-  perfumes_fragrances: { category: "Non-Consumable", label: "Perfumes / Fragrances", amount: 30000_00 },
-  clothes_streetwear: { category: "Non-Consumable", label: "Clothes / Streetwear / Vintage Gear", amount: 40000_00 },
-  other_non_consumable: { category: "Non-Consumable", label: "Other", amount: 40000_00 },
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+const schema = z.object({
+  brandName: z.string().trim().min(1).max(100), brandDescription: z.string().trim().min(1).max(500),
+  instagram: z.string().trim().min(1).max(60), city: z.string().max(60).optional(),
+  phone: z.string().trim().min(1).max(20), email: z.string().trim().email().max(254),
+  previousVendor: z.enum(['First time', 'Returning Vendor']), businessCategory: z.enum(['Consumable','Non-Consumable']),
+  subCategoryKey: z.string().min(1).max(100), otherDescription: z.string().max(500).optional(),
+});
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const body = await req.json();
+    const parsed = schema.safeParse(await req.json());
+    if (!parsed.success) return new Response(JSON.stringify({ error: 'Check your registration details.', fields: parsed.error.flatten() }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const body = parsed.data;
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const settingsResult = await supabase.rpc('get_vendor_settings');
+    if (settingsResult.error || !settingsResult.data) throw new Error('Vendor settings could not be loaded');
+    const settings = settingsResult.data;
+
     const {
       brandName, brandDescription, instagram, city, phone, email,
       previousVendor, businessCategory, subCategoryKey, otherDescription,
     } = body ?? {};
 
-    const selectedOption = typeof subCategoryKey === "string" ? VENDOR_OPTIONS[subCategoryKey] : null;
+    const selectedOption = typeof subCategoryKey === "string" ? settings.options.find((o: { key: string }) => o.key === subCategoryKey) : null;
     if (!selectedOption || selectedOption.category !== businessCategory) {
       return new Response(JSON.stringify({ error: "Invalid vendor category" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -46,19 +40,16 @@ Deno.serve(async (req) => {
       });
     }
 
-    const amount = selectedOption.amount;
+    if (selectedOption.spots !== null && (settings.counts[subCategoryKey] ?? 0) >= selectedOption.spots) return new Response(JSON.stringify({ error: 'This vendor category is sold out. Refresh availability.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const amount = selectedOption.price * 100;
     const subCategoryLabel = selectedOption.label === "Other" && otherDescription
       ? `Other — ${String(otherDescription).trim()}`
       : selectedOption.label;
     const reference = `VENDOR-${crypto.randomUUID()}`;
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
-
     const { error } = await supabase.from("vendor_applications").insert({
       reference,
+      edition: settings.edition,
       brand_name: String(brandName).trim(),
       brand_description: String(brandDescription).trim(),
       instagram: String(instagram).trim(),

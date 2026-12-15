@@ -14,3 +14,6 @@
 
 - [x] Staff intro uploads, preview and runtime publishing
 - [x] Verify intro permissions and image/video playback; real admin video publication, image preview, controlled image timing and anonymous write rejection passed
+
+- [ ] Staff vendor settings, runtime prices and slot validation
+- [ ] Verify vendor settings, permissions and registration readback
