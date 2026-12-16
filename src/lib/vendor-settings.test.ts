@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { validateVendorOption, remainingVendorSlots, type VendorOption } from './vendor-settings';
+import { validateVendorOption, remainingVendorSlots, vendorDraftMatchesEdition, type VendorOption } from './vendor-settings';
 const option: VendorOption = { key: 'food', label: 'Food', category: 'Consumable', price: 60000, spots: 3 };
 describe('Vendor slots and prices', () => {
+  it('never applies edits from one edition to another', () => {
+    expect(vendorDraftMatchesEdition('Edition A', 'Edition A')).toBe(true);
+    expect(vendorDraftMatchesEdition('Edition A', 'Edition B')).toBe(false);
+    expect(vendorDraftMatchesEdition('Edition A', undefined)).toBe(false);
+  });
   it('adds and removes available slots without removing paid places', () => {
     expect(remainingVendorSlots({ ...option, spots: 5 }, 2)).toBe(3);
     expect(validateVendorOption({ ...option, spots: 1 }, 2)).toContain('at least 2');

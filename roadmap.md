@@ -15,5 +15,5 @@
 - [x] Staff intro uploads, preview and runtime publishing
 - [x] Verify intro permissions and image/video playback; real admin video publication, image preview, controlled image timing and anonymous write rejection passed
 
-- [ ] Staff vendor settings, runtime prices and slot validation
-- [ ] Verify vendor settings, permissions and registration readback
+- [x] Staff vendor settings, runtime prices and slot validation; drafts stay tied to their original edition
+- [x] Verify admin editing, validation, unlimited/discard, signed-out redirect and real public registration readback; save interaction tested with simulated write to preserve live settings

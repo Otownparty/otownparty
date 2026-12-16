@@ -7,12 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/sonner';
-import { validateVendorOption, remainingVendorSlots, type VendorOption, type VendorSettings as Settings } from '@/lib/vendor-settings';
+import { validateVendorOption, remainingVendorSlots, vendorDraftMatchesEdition, type VendorOption, type VendorSettings as Settings } from '@/lib/vendor-settings';
 
 export default function VendorSettings() {
   const navigate = useNavigate();
   const client = useQueryClient();
-  const [draft, setDraft] = useState<VendorOption[] | null>(null);
+  const [draft, setDraft] = useState<{ edition: string; options: VendorOption[] } | null>(null);
   const [error, setError] = useState('');
   const access = useQuery({ queryKey: ['vendor-settings-access'], retry: false, queryFn: async () => {
     const { data, error } = await supabase.auth.getUser();
@@ -28,11 +28,12 @@ export default function VendorSettings() {
     if (!result.data) throw new Error('No active edition is available.');
     return result.data as unknown as Settings;
   }});
-  const options = draft ?? settings.data?.options ?? [];
+  const options = draft?.options ?? settings.data?.options ?? [];
+  const editionChanged = !!draft && !vendorDraftMatchesEdition(draft.edition, settings.data?.edition);
   const invalid = options.map(o => validateVendorOption(o, settings.data?.counts[o.key] ?? 0)).find(Boolean);
   const save = useMutation({ mutationFn: async () => {
-    if (!settings.data || invalid) throw new Error(invalid || 'Load settings before saving.');
-    const result = await supabase.rpc('save_vendor_settings', { p_edition: settings.data.edition, p_options: JSON.parse(JSON.stringify(options)) });
+    if (!settings.data || !draft || invalid || editionChanged) throw new Error(editionChanged ? 'Edition changed. Discard these edits and start again.' : invalid || 'Load settings before saving.');
+    const result = await supabase.rpc('save_vendor_settings', { p_edition: draft.edition, p_options: JSON.parse(JSON.stringify(options)) });
     if (result.error) throw result.error;
   }, onSuccess: async () => {
     setDraft(null); setError('');
@@ -40,7 +41,7 @@ export default function VendorSettings() {
     await client.invalidateQueries({ queryKey: ['vendor-availability'] });
     toast.success('Vendor prices and slots saved. New registrations use these settings.');
   }, onError: (e: Error) => setError(e.message) });
-  function edit(key: string, patch: Partial<VendorOption>) { setError(''); setDraft(options.map(o => o.key === key ? { ...o, ...patch } : o)); }
+  function edit(key: string, patch: Partial<VendorOption>) { if (!settings.data || editionChanged) return; setError(''); setDraft({ edition: draft?.edition ?? settings.data.edition, options: options.map(o => o.key === key ? { ...o, ...patch } : o) }); }
   if (access.isPending) return <main className="min-h-screen flex items-center justify-center"><Loader2 aria-label="Checking staff access" className="animate-spin text-primary" /></main>;
   if (access.data !== 'admin') return <main className="p-10"><p role="alert">{access.error ? 'Could not check staff access. Please try again.' : 'Admin access is required to edit vendor settings.'}</p><Button asChild><Link to="/staff">Staff sign-in</Link></Button></main>;
   return <main className="min-h-screen bg-background px-4 py-10"><div className="mx-auto max-w-4xl space-y-6">
@@ -58,8 +59,9 @@ export default function VendorSettings() {
           {validation && <p role="alert" className="text-destructive text-sm">{validation}</p>}
         </div>;
       })}</section>)}
+      {editionChanged && <p role="alert" className="text-destructive">The active edition changed. Discard these edits before editing the new edition.</p>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      <div className="sticky bottom-4 flex gap-3 rounded-xl border border-border bg-card p-4 shadow-xl"><Button disabled={!draft || !!invalid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? <Loader2 className="animate-spin" /> : <Save />}{save.isPending ? 'Saving…' : 'Save vendor settings'}</Button><Button variant="outline" disabled={!draft || save.isPending} onClick={() => { setDraft(null); setError(''); }}>Discard changes</Button></div>
+      <div className="sticky bottom-4 flex gap-3 rounded-xl border border-border bg-card p-4 shadow-xl"><Button disabled={!draft || !!invalid || editionChanged || save.isPending} onClick={() => save.mutate()}>{save.isPending ? <Loader2 className="animate-spin" /> : <Save />}{save.isPending ? 'Saving…' : 'Save vendor settings'}</Button><Button variant="outline" disabled={!draft || save.isPending} onClick={() => { setDraft(null); setError(''); }}>Discard changes</Button></div>
     </>}
   </div></main>;
 }

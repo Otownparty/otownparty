@@ -7,3 +7,5 @@ export function validateVendorOption(option: VendorOption, booked: number): stri
   return null;
 }
 export const remainingVendorSlots = (option: VendorOption, booked: number) => option.spots === null ? null : Math.max(0, option.spots - booked);
+
+export const vendorDraftMatchesEdition = (draftEdition: string, activeEdition: string | undefined) => draftEdition === activeEdition;
