@@ -15,3 +15,5 @@
 - Freeze the resolved intro media per splash mount so background refreshes cannot interrupt playback; fetch the latest published choice for subsequent visits.
 
 - Store vendor settings on event_editions; read public settings and aggregate counts via get_vendor_settings, save atomically through admin-only save_vendor_settings, and validate new payment amounts/availability on insert so client edits cannot bypass current settings.
+
+- Give new vendor categories stable generated keys; allow additive saves in either section while retaining every existing category so historical registration references remain valid.

@@ -1,7 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { validateVendorOption, remainingVendorSlots, vendorDraftMatchesEdition, type VendorOption } from './vendor-settings';
+import { validateVendorOption, remainingVendorSlots, vendorDraftMatchesEdition, validateVendorCategories, newVendorCategory, type VendorOption } from './vendor-settings';
 const option: VendorOption = { key: 'food', label: 'Food', category: 'Consumable', price: 60000, spots: 3 };
 describe('Vendor slots and prices', () => {
+  it('creates independent categories in either section', () => {
+    const food = newVendorCategory('Consumable');
+    const goods = newVendorCategory('Non-Consumable');
+    expect(food.key).not.toBe(goods.key);
+    expect(food.category).toBe('Consumable');
+    expect(goods.category).toBe('Non-Consumable');
+    expect(validateVendorOption({ ...food, label: 'Juice', price: 25000, spots: 2 }, 0)).toBeNull();
+    expect(validateVendorOption(food, 0)).toContain('category name');
+  });
+  it('requires unique names within each section', () => {
+    expect(validateVendorCategories([option, { ...option, key: 'new', label: ' food ' }])).not.toBeNull();
+    expect(validateVendorCategories([option, { ...option, key: 'new', category: 'Non-Consumable' }])).toBeNull();
+  });
+
   it('never applies edits from one edition to another', () => {
     expect(vendorDraftMatchesEdition('Edition A', 'Edition A')).toBe(true);
     expect(vendorDraftMatchesEdition('Edition A', 'Edition B')).toBe(false);
