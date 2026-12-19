@@ -1,75 +1,94 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowRight, Calendar, Images, Flame, MapPin, ShoppingBag } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import IntroSplash from "@/components/IntroSplash";
 import CountdownTimer from "@/components/CountdownTimer";
 import ScrollReveal from "@/components/ScrollReveal";
 import { ShopComingSoonModal } from "@/components/ShopComingSoonModal";
-import { Calendar, MapPin, Sparkles, Music, Users, Shield, Award, Flame, ShoppingBag } from "lucide-react";
 import { useEventEdition } from "@/hooks/useEventEdition";
-import { supabase } from "@/integrations/supabase/client";
+import heroBg from "@/assets/hero-bg.jpg";
+import logo from "@/assets/logo-trans.png";
+import gallery1 from "@/assets/gallery-1.jpg";
+import gallery2 from "@/assets/gallery-2.jpg";
+import gallery3 from "@/assets/gallery-3.jpg";
+import gallery4 from "@/assets/gallery-4.jpg";
 
-interface EditionRow {
-  id: string;
-  edition_number: number;
-  theme_title: string;
-  event_date: string;
-  flyer_url: string | null;
-  venue: string | null;
-}
+const initialStats = [
+  { value: "14", label: "Editions Hosted" },
+  { value: "5K+", label: "Ravers Per Edition" },
+  { value: "50+", label: "Artists Featured" },
+  { value: "1", label: "Movement" },
+];
 
-const highlights = [
-  { icon: Music, title: "Curated Soundscapes", desc: "Afrobeats, Amapiano, Afro-House & Highlife curated by Africa's finest DJs." },
-  { icon: Flame, title: "Unmatched Energy", desc: "Laser shows, immersive visual art, and high-octane crowd euphoria." },
-  { icon: Users, title: "Find A Raver", desc: "Connect with like-minded party lovers before you even hit the dance floor." },
-  { icon: Shield, title: "Safe & Vibrant", desc: "Top-tier security, verified crowd, and pure positive vibrations only." },
+const teaserCards = [
+  {
+    icon: Calendar,
+    title: "Our Editions",
+    desc: "From the Genesis to A Decade of Raving — explore every chapter.",
+    link: "/events",
+  },
+  {
+    icon: Flame,
+    title: "The Movement",
+    desc: "O'town Party is an outdoor party set to promote entertainment in Oyo town, foster friendship, unity and peace amongst the youth, showcase talents, fashion, art, creativity and create a platform that connects and promotes building lucrative networks among people.",
+    link: "/about",
+  },
+  {
+    icon: Images,
+    title: "Gallery",
+    desc: "Captured moments of energy, colour, and community.",
+    link: "/gallery",
+  },
 ];
 
 const Index = () => {
-  const { event } = useEventEdition();
-  const [editions, setEditions] = useState<EditionRow[]>([]);
+  const { event, editions } = useEventEdition();
   const [shopOpen, setShopOpen] = useState(false);
-
-  useEffect(() => {
-    supabase
-      .from("event_editions")
-      .select("id, edition_number, theme_title, event_date, flyer_url, venue")
-      .eq("status", "published")
-      .order("edition_number", { ascending: true })
-      .then(({ data }) => {
-        if (data) setEditions(data);
-      });
-  }, []);
+  const stats = initialStats.map((s) =>
+    s.label === "Editions Hosted" ? { ...s, value: String(editions.length) } : s
+  );
 
   return (
-    <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
-      <IntroSplash />
+    <>
       <Navbar />
-
       <main>
         {/* Hero Section */}
-        <section className="relative min-h-screen flex items-center justify-center px-4 pt-20">
-          <div className="absolute inset-0 bg-radial-gradient pointer-events-none" />
-          <div className="container mx-auto max-w-4xl text-center relative z-10 animate-fade-up">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 mb-6">
-              <Sparkles size={12} /> The Biggest African Urban Rave
-            </span>
-            <h1 className="text-4xl sm:text-6xl md:text-7xl font-display font-extrabold tracking-tight mb-4">
-              MUSIC. GAMES. DANCE. DRINK. <span className="text-gradient-brand">CONNECT.</span>
+        <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
+          <img
+            src={heroBg}
+            alt="Otown Party concert crowd"
+            className="absolute inset-0 w-full h-full object-cover"
+            width={1920}
+            height={1080}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-background/90 via-background/50 to-background/95" />
+          <div className="absolute bottom-0 left-0 right-0 h-64 bg-gradient-to-t from-primary/10 to-transparent pointer-events-none" />
+
+          <div className="relative z-10 text-center px-4 max-w-4xl mx-auto flex flex-col items-center space-y-6">
+            <img src={logo} alt="Otown Party Logo" className="mx-auto h-40 sm:h-52 lg:h-64 w-auto" />
+            <h1 className="text-5xl sm:text-7xl lg:text-8xl font-black text-foreground leading-tight tracking-tight font-display">
+              Otown Party
             </h1>
-            <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-4">
+            <p className="text-gradient-brand text-2xl sm:text-3xl font-semibold tracking-wide">
+              Let's Rave
+            </p>
+            <p className="text-xs sm:text-sm uppercase tracking-[0.25em] text-muted-foreground">
               Otown Party {event.num}.0 · {event.title} · {event.date}
             </p>
             <div className="w-full flex flex-col items-center gap-4 py-4">
               <CountdownTimer />
               <div className="flex flex-wrap gap-4 justify-center text-xs sm:text-sm text-muted-foreground">
-                <span className="flex items-center gap-1.5"><Calendar size={14} className="text-primary" /> {event.date} · {event.time}</span>
-                <span className="flex items-center gap-1.5"><MapPin size={14} className="text-primary" /> {event.venue}</span>
+                <span className="flex items-center gap-1.5">
+                  <Calendar size={14} className="text-primary" /> {event.date} · {event.time}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <MapPin size={14} className="text-primary" /> {event.venue}
+                </span>
               </div>
             </div>
 
-            {/* Hero CTAs: Get Tickets, Find A Raver, and Shop */}
+            {/* CTAs: Tickets, Find A Raver, and Shop */}
             <div className="flex flex-col sm:flex-row gap-3.5 justify-center pt-2 items-center">
               <Link
                 to="/tickets"
@@ -86,7 +105,7 @@ const Index = () => {
               <button
                 type="button"
                 onClick={() => setShopOpen(true)}
-                className="w-full sm:w-auto px-7 py-3.5 rounded-lg border border-white/15 bg-card/60 backdrop-blur-md text-foreground font-semibold text-sm hover:border-primary/80 hover:text-primary transition-all flex items-center justify-center gap-2 group"
+                className="w-full sm:w-auto px-7 py-3.5 rounded-lg border border-white/20 bg-card/60 backdrop-blur-md text-foreground font-semibold text-sm hover:border-primary hover:text-primary transition-all flex items-center justify-center gap-2 group"
               >
                 <ShoppingBag size={16} className="text-primary group-hover:scale-110 transition-transform" />
                 <span>Shop</span>
@@ -103,93 +122,70 @@ const Index = () => {
           <div className="container mx-auto max-w-6xl">
             <ScrollReveal>
               <p className="text-primary text-sm font-semibold uppercase tracking-widest mb-2">The Movement</p>
-              <h2 className="text-3xl sm:text-4xl font-display font-bold text-foreground mb-4">Africa's Premier Rave Experience</h2>
+              <h2 className="text-3xl sm:text-4xl font-display font-bold text-foreground mb-4">
+                Africa's Premier Rave Experience
+              </h2>
               <p className="text-muted-foreground max-w-2xl mb-12 leading-relaxed">
                 What started as a bold vision has grown into {editions.length} iconic editions — each one more electrifying than the last. Otown Party is more than an event. It's a movement.
               </p>
             </ScrollReveal>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {highlights.map((item, i) => (
-                <ScrollReveal key={item.title} delay={i * 100}>
-                  <div className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm hover:border-primary/40 transition-all group">
-                    <item.icon className="w-10 h-10 text-primary mb-4 group-hover:scale-110 transition-transform" />
-                    <h3 className="text-lg font-semibold text-foreground mb-2">{item.title}</h3>
-                    <p className="text-sm text-muted-foreground leading-relaxed">{item.desc}</p>
-                  </div>
+            <div className="grid md:grid-cols-3 gap-6 mb-16">
+              {teaserCards.map((card) => (
+                <ScrollReveal key={card.title}>
+                  <Link
+                    to={card.link}
+                    className="group block bg-card border border-border rounded-xl p-6 hover:border-primary/40 transition-all hover:shadow-lg hover:shadow-primary/5"
+                  >
+                    <card.icon className="text-primary mb-4" size={28} />
+                    <h3 className="font-display font-bold text-lg text-foreground mb-2">{card.title}</h3>
+                    <p className="text-sm text-muted-foreground mb-4">{card.desc}</p>
+                    <span className="text-primary text-sm font-medium flex items-center gap-1 group-hover:gap-2 transition-all">
+                      Explore <ArrowRight size={14} />
+                    </span>
+                  </Link>
                 </ScrollReveal>
               ))}
             </div>
-          </div>
-        </section>
 
-        {/* Editions Timeline */}
-        <section className="py-24 px-4 bg-secondary/30">
-          <div className="container mx-auto max-w-6xl">
             <ScrollReveal>
-              <div className="text-center mb-16">
-                <p className="text-primary text-sm font-semibold uppercase tracking-widest mb-2">Our Legacy</p>
-                <h2 className="text-3xl sm:text-4xl font-display font-bold text-foreground">Every Beat Tells A Story</h2>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-8 bg-card border border-border rounded-xl p-8 mb-16">
+                {stats.map((s) => (
+                  <div key={s.label} className="text-center">
+                    <div className="text-3xl sm:text-4xl font-display font-bold text-primary">{s.value}</div>
+                    <div className="text-sm text-muted-foreground mt-1">{s.label}</div>
+                  </div>
+                ))}
               </div>
             </ScrollReveal>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {editions.map((ed, i) => (
-                <ScrollReveal key={ed.id} delay={i * 80}>
-                  <div className="group relative rounded-xl overflow-hidden border border-border bg-card/40 aspect-[4/5] flex flex-col justify-end p-6 hover:border-primary/50 transition-all">
-                    {ed.flyer_url ? (
-                      <img
-                        src={ed.flyer_url}
-                        alt={`Otown Party ${ed.edition_number}.0`}
-                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
-                    <div className="relative z-10">
-                      <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                        Edition {ed.edition_number}.0
-                      </span>
-                      <h3 className="text-xl font-display font-bold text-foreground mt-1">
-                        {ed.theme_title}
-                      </h3>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {ed.event_date} {ed.venue ? `· ${ed.venue}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                </ScrollReveal>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Final CTA */}
-        <section className="py-24 px-4 text-center">
-          <div className="container mx-auto max-w-3xl">
             <ScrollReveal>
-              <h2 className="text-3xl sm:text-5xl font-display font-bold text-foreground mb-6">
-                Ready to Experience the Rave?
-              </h2>
-              <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
-                Secure your pass to the next edition. Don't hear about it — be there when the bass drops.
-              </p>
-              <Link
-                to="/tickets"
-                className="inline-flex px-10 py-4 rounded-lg bg-primary text-primary-foreground font-semibold text-base hover:brightness-110 transition-all shadow-lg shadow-primary/25"
-              >
-                Get Tickets Now 🎫
-              </Link>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+                {[gallery1, gallery2, gallery3, gallery4].map((img, i) => (
+                  <div key={i} className="aspect-square overflow-hidden rounded-lg">
+                    <img
+                      src={img}
+                      alt={`Otown Party moment ${i + 1}`}
+                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="text-center">
+                <Link
+                  to="/gallery"
+                  className="inline-flex items-center gap-2 text-primary font-semibold text-sm hover:gap-3 transition-all"
+                >
+                  View Full Gallery <ArrowRight size={14} />
+                </Link>
+              </div>
             </ScrollReveal>
           </div>
         </section>
       </main>
-
       <Footer />
       <ShopComingSoonModal open={shopOpen} onOpenChange={setShopOpen} />
-    </div>
+    </>
   );
 };
 
