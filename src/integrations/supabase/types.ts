@@ -227,6 +227,31 @@ export type Database = {
         }
         Relationships: []
       }
+      partner_friends: {
+        Row: {
+          created_at: string
+          friend_id: string
+          id: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          friend_id: string
+          id?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          friend_id?: string
+          id?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       partner_match_reads: {
         Row: {
           last_read_at: string
@@ -343,6 +368,109 @@ export type Database = {
           email?: string
           expires_at?: string
           id?: string
+        }
+        Relationships: []
+      }
+      partner_post_comments: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_post_comments_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "partner_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_post_likes: {
+        Row: {
+          created_at: string
+          id: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_post_likes_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "partner_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_posts: {
+        Row: {
+          comments_count: number
+          content: string | null
+          created_at: string
+          edition_tag: string | null
+          id: string
+          likes_count: number
+          media_type: string | null
+          media_urls: string[] | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comments_count?: number
+          content?: string | null
+          created_at?: string
+          edition_tag?: string | null
+          id?: string
+          likes_count?: number
+          media_type?: string | null
+          media_urls?: string[] | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          comments_count?: number
+          content?: string | null
+          created_at?: string
+          edition_tag?: string | null
+          id?: string
+          likes_count?: number
+          media_type?: string | null
+          media_urls?: string[] | null
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
