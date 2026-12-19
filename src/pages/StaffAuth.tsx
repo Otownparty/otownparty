@@ -45,7 +45,7 @@ const TILES = [
   },
   {
     key: "partner",
-    label: "Find A Raver",
+    label: "RaveMeet",
     desc: "Review, approve & manage profiles",
     icon: Heart,
     path: "/staff/partner",
