@@ -1,5 +1,8 @@
-import { Loader2, MessageCircle } from "lucide-react";
+import { useState } from "react";
+import { Loader2, Search, SquarePen } from "lucide-react";
 import type { InboxMatch } from "@/hooks/usePartnerInbox";
+import type { Raver } from "@/hooks/useRavers";
+import RaverAvatar from "./RaverAvatar";
 
 const timeAgo = (iso: string) => {
   const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -9,77 +12,133 @@ const timeAgo = (iso: string) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-const Inbox = ({
-  matches, loading, currentUserId, onOpen, onDiscover,
-}: {
-  matches: InboxMatch[]; loading: boolean; currentUserId: string;
-  onOpen: (m: InboxMatch) => void; onDiscover: () => void;
-}) => {
-  if (loading) {
-    return <div className="flex justify-center py-20"><Loader2 className="animate-spin text-primary" size={28} /></div>;
-  }
-  if (!matches.length) {
-    return (
-      <div className="text-center py-16 space-y-4">
-        <MessageCircle className="mx-auto text-foreground/30" size={40} />
-        <p className="text-foreground/60">No matches yet. Keep swiping to find your raver.</p>
-        <button onClick={onDiscover} className="text-primary text-sm font-semibold hover:underline">Start swiping</button>
-      </div>
-    );
-  }
+const preview = (m: InboxMatch, currentUserId: string) => {
+  const last = m.lastMessage;
+  if (!last) return "Say hi";
+  const body = last.content?.trim() ? last.content : "Voice message";
+  return `${last.sender_id === currentUserId ? "You: " : ""}${body}`;
+};
 
-  const fresh = matches.filter((m) => !m.lastMessage);
-  const convos = matches.filter((m) => m.lastMessage);
+const Inbox = ({
+  title,
+  matches,
+  loading,
+  currentUserId,
+  onOpen,
+  suggestions,
+  addedIds,
+  onAdd,
+  onOpenProfile,
+  onCompose,
+}: {
+  title: string;
+  matches: InboxMatch[];
+  loading: boolean;
+  currentUserId: string;
+  onOpen: (m: InboxMatch) => void;
+  suggestions: Raver[];
+  addedIds: Set<string>;
+  onAdd: (userId: string) => void;
+  onOpenProfile: (userId: string) => void;
+  onCompose: () => void;
+}) => {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+
+  const sorted = matches.filter((m) => !q || m.other?.display_name?.toLowerCase().includes(q));
 
   return (
-    <div className="space-y-6 animate-fade-up">
-      {fresh.length > 0 && (
+    <div className="text-white">
+      <div className="h-12 px-4 flex items-center justify-center relative">
+        <h1 className="text-base font-bold">{title}</h1>
+        <button onClick={onCompose} aria-label="Find people" className="absolute right-4 p-1">
+          <SquarePen size={24} strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <div className="px-4 pb-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a8a8a8]" size={16} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search"
+            className="w-full h-9 pl-9 pr-3 rounded-full bg-[#262626] text-sm placeholder:text-[#a8a8a8] outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="px-4 pb-2">
+        <h2 className="text-base font-bold">Messages</h2>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-10">
+          <Loader2 className="animate-spin text-[#a8a8a8]" size={24} />
+        </div>
+      ) : sorted.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-[#a8a8a8] leading-snug">
+          {q
+            ? "No chats found."
+            : "Chats will appear here after you add each other. When someone you added adds you back, you can message them."}
+        </p>
+      ) : (
         <div>
-          <p className="text-xs uppercase tracking-widest text-foreground/50 mb-3">New matches</p>
-          <div className="flex gap-4 overflow-x-auto pb-2">
-            {fresh.map((m) => (
-              <button key={m.id} onClick={() => onOpen(m)} className="flex flex-col items-center gap-1 shrink-0 group">
-                <div className="w-16 h-16 rounded-full p-[2px] bg-gradient-to-br from-primary to-secondary">
-                  <img src={m.other?.photo_urls?.[0]} alt="" className="w-full h-full rounded-full object-cover border-2 border-background" />
+          {sorted.map((m) => {
+            const unread = m.unread > 0;
+            return (
+              <button
+                key={m.id}
+                onClick={() => onOpen(m)}
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5"
+              >
+                <RaverAvatar src={m.other?.photo_urls?.[0]} name={m.other?.display_name} size={56} />
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm truncate ${unread ? "font-semibold" : ""}`}>
+                    {m.other?.display_name ?? "Raver"}
+                  </p>
+                  <p className={`text-sm truncate ${unread ? "text-white font-semibold" : "text-[#a8a8a8]"}`}>
+                    {preview(m, currentUserId)}
+                    <span className="font-normal text-[#a8a8a8]">
+                      {" · "}
+                      {timeAgo(m.lastMessage?.created_at ?? m.created_at)}
+                    </span>
+                  </p>
                 </div>
-                <span className="text-xs text-foreground/70 group-hover:text-primary">{m.other?.display_name ?? "Raver"}</span>
+                {unread && <span className="w-2.5 h-2.5 rounded-full bg-[#0095f6] shrink-0" />}
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
       )}
 
-      {convos.length > 0 && (
-        <div>
-          <p className="text-xs uppercase tracking-widest text-foreground/50 mb-2">Messages</p>
-          <div className="divide-y divide-border border border-border rounded-xl overflow-hidden bg-card">
-            {convos.map((m) => {
-              const expired = !!m.chat_expires_at && new Date(m.chat_expires_at).getTime() < Date.now();
-              const mine = m.lastMessage?.sender_id === currentUserId;
-              return (
-                <button key={m.id} onClick={() => onOpen(m)}
-                  className={`w-full flex items-center gap-3 p-3 text-left transition hover:bg-primary/5 ${m.unread ? "bg-primary/10" : ""}`}>
-                  <img src={m.other?.photo_urls?.[0]} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`truncate ${m.unread ? "font-semibold" : ""}`}>{m.other?.display_name ?? "Raver"}</span>
-                      <span className="text-xs text-foreground/40 shrink-0">{timeAgo(m.lastMessage!.created_at)}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-sm truncate ${m.unread ? "text-foreground" : "text-foreground/50"}`}>
-                        {mine ? "You: " : ""}{m.lastMessage!.content}
-                      </span>
-                      {m.unread > 0 ? (
-                        <span className="min-w-5 h-5 px-1.5 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center">{m.unread}</span>
-                      ) : expired ? (
-                        <span className="text-[10px] uppercase text-foreground/30">ended</span>
-                      ) : null}
-                    </div>
-                  </div>
+      {!q && suggestions.length > 0 && (
+        <div className="pt-6">
+          <h2 className="px-4 pb-1 text-base font-bold">Suggestions</h2>
+          {suggestions.map((r) => (
+            <div key={r.user_id} className="flex items-center gap-3 px-4 py-2.5">
+              <button
+                onClick={() => onOpenProfile(r.user_id)}
+                className="flex items-center gap-3 flex-1 min-w-0 text-left"
+              >
+                <RaverAvatar src={r.photo_urls?.[0]} name={r.display_name} size={56} />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate">{r.display_name}</p>
+                  <p className="text-sm text-[#a8a8a8] truncate">
+                    {addedIds.has(r.user_id) ? "Added" : "Add to start a chat"}
+                  </p>
+                </div>
+              </button>
+              {!addedIds.has(r.user_id) && (
+                <button
+                  onClick={() => onAdd(r.user_id)}
+                  className="text-sm font-semibold text-white bg-[#0095f6] hover:bg-[#1877f2] rounded-lg px-4 h-8"
+                >
+                  Add
                 </button>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>
