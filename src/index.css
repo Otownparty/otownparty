@@ -83,6 +83,26 @@
   .animate-fade-in {
     animation: fadeIn 0.8s ease-out both;
   }
+
+  .animate-scale-up {
+    animation: heartPop 0.8s ease-out both;
+  }
+
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes heartPop {
+  0% { opacity: 0; transform: scale(0.4); }
+  25% { opacity: 1; transform: scale(1.15); }
+  45% { transform: scale(0.95); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.1); }
 }
 
 @keyframes fadeUp {
