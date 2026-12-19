@@ -11,27 +11,26 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
-import SwipeDeck from "@/components/partner/SwipeDeck";
 import Inbox from "@/components/partner/Inbox";
 import ChatPanel from "@/components/partner/ChatPanel";
 import NewMatchPopup from "@/components/partner/NewMatchPopup";
 import { RaverSocialFeed } from "@/components/partner/RaverSocialFeed";
-import { RaverEditionPassport } from "@/components/partner/RaverEditionPassport";
+import RaverProfileView from "@/components/partner/RaverProfileView";
+import RaverAvatar from "@/components/partner/RaverAvatar";
+import { useRavers } from "@/hooks/useRavers";
 import { usePartnerInbox, type InboxMatch } from "@/hooks/usePartnerInbox";
-import { 
-  Loader2, 
-  Upload, 
-  X, 
-  Heart, 
-  MessageSquare, 
-  Flame, 
-  ArrowLeft, 
-  Grid, 
-  Sparkles,
-  Share2,
+import {
+  Loader2,
+  Upload,
+  X,
+  Flame,
+  ArrowLeft,
+  Plus,
+  Home,
+  Search,
+  Send,
   LogOut,
   ShieldCheck,
-  CheckCircle2
 } from "lucide-react";
 
 const db = supabase as any;
@@ -66,27 +65,6 @@ const getDeviceId = () => {
   return id;
 };
 
-const SUGGESTED_RAVERS = [
-  {
-    name: "DJ Skales",
-    role: "Resident DJ",
-    avatar: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=150&auto=format&fit=crop&q=80",
-    mutual: "Edition 20.0 DJ",
-  },
-  {
-    name: "Tobi_Vibes",
-    role: "Heavy Stepper",
-    avatar: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80",
-    mutual: "4 mutual connections",
-  },
-  {
-    name: "Kemi_Raves",
-    role: "Rave Explorer",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    mutual: "Port Harcourt Ravers",
-  },
-];
-
 const Partner = () => {
   const [authLoading, setAuthLoading] = useState(true);
   const [session, setSession] = useState<any>(null);
@@ -113,13 +91,18 @@ const Partner = () => {
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  const [tab, setTab] = useState<"feed" | "explore" | "swipe" | "inbox" | "profile">("feed");
-  const [profileSubTab, setProfileSubTab] = useState<"posts" | "passport">("passport");
+  const [tab, setTab] = useState<"home" | "explore" | "inbox" | "profile">("home");
+  const [viewUserId, setViewUserId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [openMatch, setOpenMatch] = useState<InboxMatch | null>(null);
   const [chatMinimized, setChatMinimized] = useState(false);
 
   const { matches, loading: inboxLoading, totalUnread, markRead, newMatch, clearNewMatch, reload } =
     usePartnerInbox(session?.user?.id, chatMinimized ? null : openMatch?.id ?? null);
+
+  const { ravers, addedIds, add: addRaver, loading: raversLoading, reload: reloadRavers } =
+    useRavers(profile?.status === "approved" ? session?.user?.id : undefined);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -207,7 +190,7 @@ const Partner = () => {
       });
       if (error) throw error;
       setSession(data.session);
-      toast.success("Welcome to Find A Raver!");
+      toast.success("Welcome to RaveMeet!");
     } catch (e: any) {
       toast.error(e.message || "Invalid verification code");
     } finally {
@@ -321,8 +304,8 @@ const Partner = () => {
     const url = window.location.href;
     if (navigator.share) {
       navigator.share({
-        title: "Find A Raver - Otown Party",
-        text: `Vibe with me on Find A Raver!`,
+        title: "RaveMeet - Otown Party",
+        text: `Find me on RaveMeet`,
         url,
       });
     } else {
@@ -347,7 +330,7 @@ const Partner = () => {
             <ArrowLeft size={14} /> Back to Otown Party
           </Link>
           <div className="font-display font-black text-gradient-brand text-lg tracking-wider">
-            FIND A RAVER 👥
+            RAVEMEET
           </div>
           <div className="w-20" />
         </header>
@@ -359,7 +342,7 @@ const Partner = () => {
                 <Flame size={28} />
               </div>
               <div>
-                <h1 className="font-display font-bold text-2xl text-foreground">Welcome to Find A Raver</h1>
+                <h1 className="font-display font-bold text-2xl text-foreground">Welcome to RaveMeet</h1>
                 <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
                   Connect, share your rave fits, post festival moments, and meet ravers before the bass drops.
                 </p>
@@ -435,7 +418,7 @@ const Partner = () => {
               <div>
                 <h2 className="font-display font-bold text-xl text-foreground">Community & Safety Standards</h2>
                 <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                  You must be 18 or older to use Find A Raver. Be respectful, meet in public spots, tell your squad where you're going, and keep the rave energy safe and positive.
+                  You must be 18 or older to use RaveMeet. Be respectful, meet in public spots, tell your squad where you're going, and keep the rave energy safe and positive.
                 </p>
               </div>
 
@@ -616,377 +599,302 @@ const Partner = () => {
         </main>
 
         <footer className="py-4 text-center text-[11px] text-muted-foreground border-t border-white/5">
-          © 2026 Otown Party · Find A Raver Community
+          © 2026 Otown Party · RaveMeet Community
         </footer>
       </div>
     );
   }
 
+  const myId: string = session.user.id;
+  const matchFor = (userId: string) =>
+    matches.find((m) => m.other?.user_id === userId) ?? null;
+
+  const goTab = (t: typeof tab) => {
+    setViewUserId(null);
+    setTab(t);
+    window.scrollTo({ top: 0 });
+  };
+
+  const openProfile = (userId: string) => {
+    if (userId === myId) return goTab("profile");
+    setViewUserId(userId);
+    window.scrollTo({ top: 0 });
+  };
+
+  const suggestions = ravers.filter((r) => !addedIds.has(r.user_id));
+  const showFeed = !viewUserId && (tab === "home" || tab === "explore");
+  const myProfileData = {
+    user_id: myId,
+    display_name: profile.display_name,
+    age: profile.age,
+    gender: profile.gender,
+    bio: profile.bio,
+    looking_for: profile.looking_for,
+    photo_urls: profile.photo_urls,
+    verified_editions_count: profile.verified_editions_count,
+  };
+
+  const navItems: { id: typeof tab; label: string; icon: (active: boolean) => JSX.Element }[] = [
+    { id: "home", label: "Home", icon: (a) => <Home size={26} strokeWidth={a ? 2.4 : 1.75} fill={a ? "currentColor" : "none"} /> },
+    { id: "explore", label: "Search", icon: (a) => <Search size={26} strokeWidth={a ? 2.8 : 1.75} /> },
+    { id: "inbox", label: "Messages", icon: (a) => <Send size={25} strokeWidth={a ? 2.4 : 1.75} fill={a ? "currentColor" : "none"} /> },
+  ];
+  const activeTab = viewUserId ? null : tab;
+
   return (
-    <div className="min-h-screen bg-[#000000] text-foreground flex flex-col md:flex-row justify-center">
-      {/* DESKTOP LEFT SIDEBAR */}
-      <aside className="hidden md:flex flex-col justify-between w-64 lg:w-72 h-screen sticky top-0 border-r border-white/10 p-5 bg-[#000000]/95 z-30">
-        <div className="space-y-8">
-          <Link to="/" className="block px-2 group">
-            <span className="font-display font-black text-xl lg:text-2xl text-gradient-brand tracking-wider">
-              FIND A RAVER
-            </span>
-            <span className="block text-[10px] uppercase font-bold tracking-[0.25em] text-muted-foreground group-hover:text-primary transition-colors">
-              Otown Community
-            </span>
-          </Link>
+    <div
+      className="min-h-screen bg-black text-white flex justify-center"
+      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif' }}
+    >
+      {/* DESKTOP SIDEBAR */}
+      <aside className="hidden md:flex flex-col justify-between w-[72px] lg:w-[244px] h-screen sticky top-0 border-r border-[#262626] px-3 pt-8 pb-5 shrink-0">
+        <div className="space-y-2">
+          <button onClick={() => goTab("home")} className="px-3 pb-6 block text-left">
+            <span className="hidden lg:block text-[22px] font-bold tracking-tight">RaveMeet</span>
+            <Flame className="lg:hidden" size={26} />
+          </button>
 
-          <nav className="space-y-1.5">
+          {navItems.map((n) => (
             <button
-              onClick={() => setTab("feed")}
-              className={`w-full flex items-center gap-4 px-3.5 py-3 rounded-xl font-medium text-sm transition-all ${
-                tab === "feed"
-                  ? "bg-primary/15 text-primary font-bold border border-primary/20"
-                  : "text-foreground/80 hover:bg-white/5 hover:text-foreground"
-              }`}
+              key={n.id}
+              onClick={() => goTab(n.id)}
+              className="relative w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
             >
-              <Flame size={20} className={tab === "feed" ? "text-primary" : ""} />
-              <span>Feed</span>
-            </button>
-
-            <button
-              onClick={() => setTab("swipe")}
-              className={`w-full flex items-center gap-4 px-3.5 py-3 rounded-xl font-medium text-sm transition-all ${
-                tab === "swipe"
-                  ? "bg-primary/15 text-primary font-bold border border-primary/20"
-                  : "text-foreground/80 hover:bg-white/5 hover:text-foreground"
-              }`}
-            >
-              <Heart size={20} className={tab === "swipe" ? "text-primary fill-primary" : ""} />
-              <span>Connect & Swipe</span>
-            </button>
-
-            <button
-              onClick={() => setTab("inbox")}
-              className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-medium text-sm transition-all ${
-                tab === "inbox"
-                  ? "bg-primary/15 text-primary font-bold border border-primary/20"
-                  : "text-foreground/80 hover:bg-white/5 hover:text-foreground"
-              }`}
-            >
-              <div className="flex items-center gap-4">
-                <MessageSquare size={20} className={tab === "inbox" ? "text-primary" : ""} />
-                <span>Messages</span>
-              </div>
-              {totalUnread > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-primary text-primary-foreground text-xs font-bold">
+              {n.icon(activeTab === n.id)}
+              <span className={`hidden lg:block text-base ${activeTab === n.id ? "font-bold" : ""}`}>{n.label}</span>
+              {n.id === "inbox" && totalUnread > 0 && (
+                <span className="absolute top-2 left-7 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3040] text-white text-[11px] font-semibold flex items-center justify-center">
                   {totalUnread}
                 </span>
               )}
             </button>
-
-            <button
-              onClick={() => setTab("profile")}
-              className={`w-full flex items-center gap-4 px-3.5 py-3 rounded-xl font-medium text-sm transition-all ${
-                tab === "profile"
-                  ? "bg-primary/15 text-primary font-bold border border-primary/20"
-                  : "text-foreground/80 hover:bg-white/5 hover:text-foreground"
-              }`}
-            >
-              <div className="w-5 h-5 rounded-full overflow-hidden border border-white/30">
-                <img
-                  src={profile.photo_urls[0] || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80"}
-                  alt={profile.display_name}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <span>My Profile</span>
-            </button>
-          </nav>
-        </div>
-
-        <div className="space-y-3 pt-4 border-t border-white/10">
-          <Link
-            to="/"
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-muted-foreground hover:text-primary hover:bg-white/5 transition-all"
-          >
-            <ArrowLeft size={16} />
-            <span>Return to Otown Party</span>
-          </Link>
+          ))}
 
           <button
-            onClick={() => supabase.auth.signOut()}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all"
+            onClick={() => setCreateOpen(true)}
+            className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
           >
-            <LogOut size={16} />
-            <span>Sign Out</span>
+            <Plus size={26} strokeWidth={1.75} />
+            <span className="hidden lg:block text-base">Create</span>
+          </button>
+
+          <button
+            onClick={() => goTab("profile")}
+            className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <RaverAvatar
+              src={profile.photo_urls?.[0]}
+              name={profile.display_name}
+              size={26}
+              className={activeTab === "profile" ? "ring-2 ring-white" : ""}
+            />
+            <span className={`hidden lg:block text-base ${activeTab === "profile" ? "font-bold" : ""}`}>Profile</span>
+          </button>
+        </div>
+
+        <div className="space-y-1">
+          <Link to="/" className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors">
+            <ArrowLeft size={24} strokeWidth={1.75} />
+            <span className="hidden lg:block text-base">Otown Party</span>
+          </Link>
+          <button
+            onClick={() => supabase.auth.signOut()}
+            className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <LogOut size={24} strokeWidth={1.75} />
+            <span className="hidden lg:block text-base">Log out</span>
           </button>
         </div>
       </aside>
 
-      {/* MOBILE TOP BAR */}
-      <header className="md:hidden sticky top-0 z-40 bg-[#000000]/95 border-b border-white/10 px-4 h-14 flex items-center justify-between backdrop-blur-md">
-        <Link to="/" className="font-display font-black text-lg text-gradient-brand tracking-wider">
-          FIND A RAVER
-        </Link>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setTab("inbox")}
-            className="relative p-1.5 text-foreground hover:text-primary"
-          >
-            <MessageSquare size={20} />
-            {totalUnread > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
-                {totalUnread}
-              </span>
-            )}
-          </button>
-        </div>
-      </header>
+      {/* MAIN COLUMN */}
+      <main
+        className={`flex-1 w-full min-w-0 pb-28 md:pb-10 md:pt-4 ${
+          tab === "home" && !viewUserId ? "max-w-[470px]" : "max-w-[630px]"
+        }`}
+      >
+        {/* Home top bar */}
+        {tab === "home" && !viewUserId && (
+          <div className="md:hidden sticky top-0 z-30 bg-black h-12 px-4 flex items-center justify-between">
+            <button onClick={() => setCreateOpen(true)} aria-label="New post" className="p-1 -ml-1">
+              <Plus size={28} strokeWidth={1.75} />
+            </button>
+            <span className="text-[22px] font-bold tracking-tight">RaveMeet</span>
+            <span className="w-7" />
+          </div>
+        )}
 
-      {/* CENTER MAIN FEED */}
-      <main className="flex-1 max-w-[620px] px-3 sm:px-4 py-4 md:py-8 overflow-y-auto">
-        {tab === "feed" && (
+        <div className={showFeed ? "" : "hidden"}>
           <RaverSocialFeed
-            currentUserId={session.user.id}
+            mode={tab === "explore" ? "explore" : "home"}
+            currentUserId={myId}
             currentUserProfile={{
               display_name: profile.display_name,
               photo_urls: profile.photo_urls || [],
             }}
+            ravers={ravers}
+            raversLoading={raversLoading}
+            addedIds={addedIds}
+            onAdd={addRaver}
+            onOpenProfile={openProfile}
+            createOpen={createOpen}
+            setCreateOpen={setCreateOpen}
+          />
+        </div>
+
+        {viewUserId && (
+          <RaverProfileView
+            key={viewUserId}
+            userId={viewUserId}
+            currentUserId={myId}
+            isSelf={false}
+            added={addedIds.has(viewUserId) || !!matchFor(viewUserId)}
+            onAdd={() => addRaver(viewUserId)}
+            match={matchFor(viewUserId)}
+            onMessage={(m) => {
+              setViewUserId(null);
+              openChat(m);
+            }}
+            onBack={() => setViewUserId(null)}
+            onBlocked={reloadRavers}
           />
         )}
 
-        {tab === "swipe" && (
-          <div className="space-y-4 animate-fade-up">
-            <div className="text-center mb-4">
-              <h2 className="font-display font-bold text-xl text-foreground">Connect with Ravers</h2>
-              <p className="text-xs text-muted-foreground">
-                Swipe right to connect. When you both match, you can chat anytime!
-              </p>
-            </div>
-            <SwipeDeck currentUserId={session.user.id} />
-          </div>
+        {!viewUserId && tab === "inbox" && (
+          <Inbox
+            title={profile.display_name}
+            matches={matches}
+            loading={inboxLoading}
+            currentUserId={myId}
+            onOpen={openChat}
+            suggestions={suggestions.slice(0, 6)}
+            addedIds={addedIds}
+            onAdd={addRaver}
+            onOpenProfile={openProfile}
+            onCompose={() => goTab("explore")}
+          />
         )}
 
-        {tab === "inbox" && (
-          <div className="space-y-4 animate-fade-up">
-            <Inbox
-              matches={matches}
-              loading={inboxLoading}
-              currentUserId={session.user.id}
-              onOpen={openChat}
-              onDiscover={() => setTab("swipe")}
-            />
-          </div>
-        )}
-
-        {tab === "profile" && (
-          <div className="space-y-6 animate-fade-up">
-            <div className="bg-[#101010] border border-white/10 rounded-2xl p-6 space-y-5">
-              <div className="flex items-center gap-5 sm:gap-8">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full p-[2.5px] bg-gradient-to-tr from-[#f5a623] via-[#e8728a] to-[#7fb8e8] flex-shrink-0">
-                  <img
-                    src={profile.photo_urls[0] || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80"}
-                    alt={profile.display_name}
-                    className="w-full h-full rounded-full object-cover border-2 border-background"
-                  />
-                </div>
-
-                <div className="flex-1">
-                  <div className="flex justify-around text-center py-1">
-                    <div>
-                      <div className="text-base sm:text-lg font-bold font-display text-foreground">
-                        {profile.photo_urls?.length || 1}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Posts</div>
-                    </div>
-                    <div>
-                      <div className="text-base sm:text-lg font-bold font-display text-foreground">
-                        {matches.length}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Ravers</div>
-                    </div>
-                    <div>
-                      <div className="text-base sm:text-lg font-bold font-display text-primary">
-                        {profile.verified_editions_count || 0}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Editions</div>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 mt-3">
-                    <Button
-                      size="sm"
-                      onClick={() => setShowForm(true)}
-                      className="flex-1 bg-white/10 hover:bg-white/20 text-foreground text-xs h-8 font-semibold rounded-lg"
-                    >
-                      Edit Profile
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={handleShareProfile}
-                      className="px-3 bg-white/10 hover:bg-white/20 text-foreground text-xs h-8 font-semibold rounded-lg"
-                    >
-                      <Share2 size={14} />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-display font-bold text-base text-foreground">
-                    {profile.display_name}, {profile.age}
-                  </h3>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 font-semibold">
-                    {profile.gender}
-                  </span>
-                </div>
-                <p className="text-xs text-foreground/80 leading-relaxed">{profile.bio}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Vibing for: <span className="text-foreground">{profile.looking_for.join(", ")}</span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex border-b border-white/10">
-              <button
-                onClick={() => setProfileSubTab("passport")}
-                className={`flex-1 py-3 text-xs font-bold font-display tracking-wider flex items-center justify-center gap-2 border-b-2 transition-all ${
-                  profileSubTab === "passport"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Sparkles size={14} /> Edition Passport & Badges
-              </button>
-              <button
-                onClick={() => setProfileSubTab("posts")}
-                className={`flex-1 py-3 text-xs font-bold font-display tracking-wider flex items-center justify-center gap-2 border-b-2 transition-all ${
-                  profileSubTab === "posts"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Grid size={14} /> My Photos ({profile.photo_urls?.length || 0})
-              </button>
-            </div>
-
-            {profileSubTab === "passport" ? (
-              <RaverEditionPassport
-                displayName={profile.display_name}
-                count={profile.verified_editions_count || 0}
-              />
-            ) : (
-              <div className="grid grid-cols-3 gap-1 rounded-xl overflow-hidden">
-                {profile.photo_urls?.map((url, i) => (
-                  <div key={i} className="aspect-square bg-[#181818] overflow-hidden">
-                    <img src={url} alt="Profile photo" className="w-full h-full object-cover" />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        {!viewUserId && tab === "profile" && (
+          <RaverProfileView
+            userId={myId}
+            currentUserId={myId}
+            isSelf
+            selfProfile={myProfileData}
+            added={false}
+            onAdd={() => {}}
+            onMessage={() => {}}
+            connectionsCount={matches.length}
+            onCreate={() => setCreateOpen(true)}
+            onMenu={() => setMenuOpen(true)}
+            onEdit={() => setShowForm(true)}
+            onShare={handleShareProfile}
+          />
         )}
       </main>
 
-      {/* DESKTOP RIGHT SIDEBAR */}
-      <aside className="hidden xl:block w-72 h-screen sticky top-0 p-6 space-y-6 border-l border-white/10 bg-[#000000]/95 text-xs">
-        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#121212] border border-white/5">
-          <img
-            src={profile.photo_urls[0] || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80"}
-            alt={profile.display_name}
-            className="w-10 h-10 rounded-full object-cover border border-primary"
-          />
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-foreground truncate">{profile.display_name}</p>
-            <p className="text-[10px] text-primary truncate">Raver Member</p>
-          </div>
-        </div>
+      {/* DESKTOP RIGHT RAIL: real members only */}
+      <aside className="hidden xl:block w-[319px] pl-16 pt-10 pr-4 shrink-0">
+        <div className="sticky top-10 space-y-5">
+          <button onClick={() => goTab("profile")} className="flex items-center gap-3 w-full text-left">
+            <RaverAvatar src={profile.photo_urls?.[0]} name={profile.display_name} size={44} />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold truncate">{profile.display_name}</p>
+              <p className="text-sm text-[#a8a8a8]">Your profile</p>
+            </div>
+          </button>
 
-        <div className="space-y-3">
-          <div className="flex items-center justify-between text-muted-foreground font-semibold text-[11px]">
-            <span>Suggested for you</span>
-            <button onClick={() => setTab("swipe")} className="hover:text-foreground text-[10px]">
-              See All
-            </button>
-          </div>
-
-          <div className="space-y-2.5">
-            {SUGGESTED_RAVERS.map((raver, i) => (
-              <div key={i} className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <img src={raver.avatar} alt={raver.name} className="w-8 h-8 rounded-full object-cover" />
-                  <div>
-                    <p className="font-bold text-foreground">{raver.name}</p>
-                    <p className="text-[10px] text-muted-foreground">{raver.mutual}</p>
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => setTab("swipe")}
-                  className="h-7 text-[10px] px-2.5 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 font-semibold"
-                >
-                  Connect
-                </Button>
+          {suggestions.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-semibold text-[#a8a8a8]">Suggested for you</span>
+                <button onClick={() => goTab("explore")} className="text-xs font-semibold hover:text-[#a8a8a8]">
+                  See all
+                </button>
               </div>
-            ))}
-          </div>
-        </div>
+              {suggestions.slice(0, 5).map((r) => (
+                <div key={r.user_id} className="flex items-center justify-between py-2">
+                  <button onClick={() => openProfile(r.user_id)} className="flex items-center gap-3 min-w-0 text-left">
+                    <RaverAvatar src={r.photo_urls?.[0]} name={r.display_name} size={44} />
+                    <span className="text-sm font-semibold truncate">{r.display_name}</span>
+                  </button>
+                  <button
+                    onClick={() => addRaver(r.user_id)}
+                    className="text-xs font-semibold text-[#0095f6] hover:text-white"
+                  >
+                    Add
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
-        <div className="p-4 rounded-xl bg-[#121212] border border-white/5 space-y-1.5 text-muted-foreground">
-          <div className="flex items-center gap-1.5 text-foreground font-semibold">
-            <CheckCircle2 size={14} className="text-primary" /> Safe Raving Reminder
-          </div>
-          <p className="text-[11px] leading-relaxed">
-            All conversations are now permanent! Stay in touch with your squad across editions.
-          </p>
+          <p className="text-xs text-[#737373]">© 2026 RaveMeet · Otown Party</p>
         </div>
       </aside>
 
-      {/* MOBILE BOTTOM NAVIGATION BAR */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 h-14 bg-[#000000]/95 border-t border-white/10 px-4 flex items-center justify-around z-40 backdrop-blur-md">
+      {/* MOBILE FLOATING NAV */}
+      <nav className="md:hidden fixed left-4 right-4 bottom-4 z-40 h-[62px] rounded-full bg-[#0c1014]/95 backdrop-blur-md border border-white/10 px-2 flex items-center justify-between">
+        {navItems.map((n) => (
+          <button
+            key={n.id}
+            onClick={() => goTab(n.id)}
+            aria-label={n.label}
+            className={`relative flex-1 mx-0.5 h-[50px] rounded-full flex items-center justify-center transition-colors ${
+              activeTab === n.id ? "bg-[#3a3b3f] text-white" : "text-white"
+            }`}
+          >
+            {n.icon(activeTab === n.id)}
+            {n.id === "inbox" && totalUnread > 0 && (
+              <span className="absolute top-1 right-5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3040] text-white text-[11px] font-semibold flex items-center justify-center">
+                {totalUnread}
+              </span>
+            )}
+          </button>
+        ))}
         <button
-          onClick={() => setTab("feed")}
-          className={`p-2 transition-colors ${tab === "feed" ? "text-primary" : "text-muted-foreground"}`}
-        >
-          <Flame size={22} />
-        </button>
-
-        <button
-          onClick={() => setTab("swipe")}
-          className={`p-2 transition-colors ${tab === "swipe" ? "text-primary" : "text-muted-foreground"}`}
-        >
-          <Heart size={22} className={tab === "swipe" ? "fill-primary" : ""} />
-        </button>
-
-        <button
-          onClick={() => setTab("inbox")}
-          className={`p-2 relative transition-colors ${tab === "inbox" ? "text-primary" : "text-muted-foreground"}`}
-        >
-          <MessageSquare size={22} />
-          {totalUnread > 0 && (
-            <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
-              {totalUnread}
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setTab("profile")}
-          className={`p-1.5 rounded-full transition-all ${
-            tab === "profile" ? "ring-2 ring-primary" : "opacity-70"
+          onClick={() => goTab("profile")}
+          aria-label="Profile"
+          className={`flex-1 mx-0.5 h-[50px] rounded-full flex items-center justify-center transition-colors ${
+            activeTab === "profile" ? "bg-[#3a3b3f]" : ""
           }`}
         >
-          <div className="w-6 h-6 rounded-full overflow-hidden">
-            <img
-              src={profile.photo_urls[0] || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80"}
-              alt={profile.display_name}
-              className="w-full h-full object-cover"
-            />
-          </div>
+          <RaverAvatar
+            src={profile.photo_urls?.[0]}
+            name={profile.display_name}
+            size={28}
+            className={activeTab === "profile" ? "ring-2 ring-white" : ""}
+          />
         </button>
       </nav>
 
-      {openMatch && session && (
+      {/* PROFILE MENU */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-end md:items-center justify-center" onClick={() => setMenuOpen(false)}>
+          <div
+            className="w-full md:w-80 bg-[#262626] rounded-t-2xl md:rounded-xl overflow-hidden divide-y divide-[#363636]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Link to="/" className="block text-center py-3.5 text-sm">
+              Back to Otown Party
+            </Link>
+            <button
+              onClick={() => supabase.auth.signOut()}
+              className="block w-full text-center py-3.5 text-sm text-[#ff3040] font-semibold"
+            >
+              Log out
+            </button>
+            <button onClick={() => setMenuOpen(false)} className="block w-full text-center py-3.5 text-sm">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {openMatch && (
         <ChatPanel
           match={openMatch}
-          currentUserId={session.user.id}
+          currentUserId={myId}
           minimized={chatMinimized}
           onMinimize={() => setChatMinimized(true)}
           onMaximize={() => setChatMinimized(false)}
@@ -999,11 +907,11 @@ const Partner = () => {
         />
       )}
 
-      {newMatch && session && !openMatch && (
+      {newMatch && !openMatch && (
         <NewMatchPopup
           match={newMatch}
           onSayHi={() => openChat(newMatch)}
-          onKeepSwiping={() => clearNewMatch()}
+          onKeepBrowsing={() => clearNewMatch()}
         />
       )}
     </div>
