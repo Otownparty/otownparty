@@ -88,7 +88,7 @@ const Index = () => {
               </div>
             </div>
 
-            {/* CTAs: Tickets, Find A Raver, and Shop */}
+            {/* CTAs: Tickets, RaveMeet, and Shop */}
             <div className="flex flex-col sm:flex-row gap-3.5 justify-center pt-2 items-center">
               <Link
                 to="/tickets"
@@ -100,7 +100,7 @@ const Index = () => {
                 to="/partner"
                 className="w-full sm:w-auto px-8 py-3.5 rounded-lg border border-foreground/30 text-foreground font-semibold text-sm hover:border-primary hover:text-primary transition-all text-center"
               >
-                Find A Raver👥
+                RaveMeet
               </Link>
               <button
                 type="button"
