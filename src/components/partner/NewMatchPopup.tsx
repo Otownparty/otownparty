@@ -5,20 +5,20 @@ import type { InboxMatch } from "@/hooks/usePartnerInbox";
 const NewMatchPopup = ({
   match,
   onSayHi,
-  onKeepSwiping,
+  onKeepBrowsing,
 }: {
   match: InboxMatch;
   onSayHi: () => void;
-  onKeepSwiping: () => void;
+  onKeepBrowsing: () => void;
 }) => {
   const name = match.other?.display_name ?? "Someone";
   const photo = match.other?.photo_urls?.[0];
 
   return (
-    <Dialog open onOpenChange={onKeepSwiping}>
+    <Dialog open onOpenChange={onKeepBrowsing}>
       <DialogContent className="max-w-sm text-center">
         <div className="py-2 space-y-4">
-          <p className="font-display text-2xl text-gradient-brand">It's a match! 🎉</p>
+          <p className="text-2xl font-bold text-white">You're connected</p>
           {photo && (
             <img
               src={photo}
@@ -27,12 +27,11 @@ const NewMatchPopup = ({
             />
           )}
           <p className="text-foreground/80">
-            You and <span className="font-semibold">{name}</span> both swiped right.
-            You've got 10 minutes to chat before it closes — make it count!
+            You and <span className="font-semibold">{name}</span> both added each other. Say hi.
           </p>
           <div className="flex gap-3 pt-2">
-            <Button variant="outline" className="flex-1" onClick={onKeepSwiping}>
-              Keep swiping
+            <Button variant="outline" className="flex-1" onClick={onKeepBrowsing}>
+              Not now
             </Button>
             <Button className="flex-1" onClick={onSayHi}>
               Say hi
