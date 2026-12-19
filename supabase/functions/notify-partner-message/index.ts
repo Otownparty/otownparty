@@ -1,4 +1,4 @@
-// Email the other person in a Find A Raver match when a new message arrives.
+// Email the other person in a RaveMeet match when a new message arrives.
 // Uses the same sender as the OTP sign-in codes.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#0a0a0a;">
         <h1 style="color:#f5a623;margin:0 0 4px;">Otown Party</h1>
-        <p style="margin:0 0 24px;color:#666;">Find A Raver 👥</p>
+        <p style="margin:0 0 24px;color:#666;">RaveMeet</p>
         <p style="font-size:16px;"><b>${name}</b> sent you a message:</p>
         <div style="border:1px solid #eee;border-radius:12px;padding:16px;margin:12px 0;background:#fafafa;font-size:15px;">"${preview}"</div>
         ${note}
@@ -66,12 +66,12 @@ Deno.serve(async (req) => {
 
     const ticketFrom = Deno.env.get("RESEND_FROM_EMAIL") || "Otown Party <onboarding@resend.dev>";
     const m = ticketFrom.match(/(?:<)?[^<>@\s]+@([^<>\s]+?)(?:>)?\s*$/);
-    const from = Deno.env.get("OTP_FROM_EMAIL") || (m ? `Find A Raver <raver@${m[1]}>` : "Find A Raver <onboarding@resend.dev>");
+    const from = Deno.env.get("OTP_FROM_EMAIL") || (m ? `RaveMeet <raver@${m[1]}>` : "RaveMeet <onboarding@resend.dev>");
 
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [to], subject: `💬 ${senderProfile?.display_name ?? "A raver"} replied on Find A Raver`, html }),
+      body: JSON.stringify({ from, to: [to], subject: `💬 ${senderProfile?.display_name ?? "A raver"} replied on RaveMeet`, html }),
     });
     if (!res.ok) {
       const t = await res.text();
