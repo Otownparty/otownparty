@@ -1,4 +1,4 @@
-import { Award, Flame, Info, Sparkles, CheckCircle2 } from "lucide-react";
+import { Award, Flame, Info, Sparkles } from "lucide-react";
 
 interface RaverEditionPassportProps {
   displayName: string;
@@ -6,7 +6,6 @@ interface RaverEditionPassportProps {
 }
 
 export const RaverEditionPassport = ({ displayName, count = 0 }: RaverEditionPassportProps) => {
-  // Gamification badges based on verified future attendance
   const getBadge = (visits: number) => {
     if (visits >= 5) return { name: "Otown Legend", color: "from-amber-400 to-yellow-600", desc: "True rave royalty" };
     if (visits >= 3) return { name: "Heavy Stepper", color: "from-pink-500 to-rose-600", desc: "Core party veteran" };
@@ -54,7 +53,6 @@ export const RaverEditionPassport = ({ displayName, count = 0 }: RaverEditionPas
         </div>
       </div>
 
-      {/* Clear notification explaining counting policy */}
       <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3.5 flex items-start gap-2.5 text-xs text-amber-200/90 leading-relaxed">
         <Info size={16} className="text-primary shrink-0 mt-0.5" />
         <div>
