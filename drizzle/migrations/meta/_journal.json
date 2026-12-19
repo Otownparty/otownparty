@@ -78,6 +78,13 @@
       "when": 1797411242045,
       "tag": "0010_allow_new_vendor_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797687200090,
+      "tag": "0011_unlock_vendor_category_editing",
+      "breakpoints": true
     }
   ]
 }

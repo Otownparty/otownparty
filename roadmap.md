@@ -18,4 +18,5 @@
 - [x] Staff vendor settings, runtime prices and slot validation; drafts stay tied to their original edition
 - [x] Verify admin editing, validation, unlimited/discard, signed-out redirect and real public registration readback; save interaction tested with simulated write to preserve live settings
 
-- [ ] Add new categories in both vendor sections and verify validation and registration visibility
+- [x] Add new categories in both vendor sections and verify validation and registration visibility
+- [x] Unlock existing vendor category names and deletion, preserving registration history; authenticated browser checks in both sections and 15 tests passed, save tested with simulated writes to avoid changing live settings
