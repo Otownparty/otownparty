@@ -17,8 +17,10 @@ import SwipeDeck from "@/components/partner/SwipeDeck";
 import Inbox from "@/components/partner/Inbox";
 import ChatPanel from "@/components/partner/ChatPanel";
 import NewMatchPopup from "@/components/partner/NewMatchPopup";
+import { RaverSocialFeed } from "@/components/partner/RaverSocialFeed";
+import { RaverEditionPassport } from "@/components/partner/RaverEditionPassport";
 import { usePartnerInbox, type InboxMatch } from "@/hooks/usePartnerInbox";
-import { Loader2, Upload, X, Heart, Inbox as InboxIcon, UserRound } from "lucide-react";
+import { Loader2, Upload, X, Heart, Inbox as InboxIcon, UserRound, Flame } from "lucide-react";
 
 // NOTE: `partner_profiles`, `partner_matches` etc. are new tables that don't
 // exist in src/integrations/supabase/types.ts yet. These `as any` casts can
@@ -39,6 +41,7 @@ type PartnerProfile = {
   status: ProfileStatus;
   reject_reason?: string | null;
   auto_approve_at?: string | null;
+  verified_editions_count?: number;
 };
 
 const GENDERS = ["Male", "Female"];
@@ -87,7 +90,7 @@ const Partner = () => {
   const [submitting, setSubmitting] = useState(false);
 
   // tabs + chat
-  const [tab, setTab] = useState<"swipe" | "inbox" | "profile">("swipe");
+  const [tab, setTab] = useState<"feed" | "swipe" | "inbox" | "profile">("feed");
   const [openMatch, setOpenMatch] = useState<InboxMatch | null>(null);
   const [chatMinimized, setChatMinimized] = useState(false);
 
@@ -287,7 +290,7 @@ const Partner = () => {
           Find A Raver👥
         </h1>
         <p className="text-foreground/60 mb-10">
-          Swipe to find your kind of raver. Friendship, chemistry, or a dance-floor connection — your call.
+          Connect, vibe, share your rave moments, and find your people before the bass drops.
         </p>
 
         {!session && (
@@ -297,35 +300,39 @@ const Partner = () => {
                 <label className="text-sm text-foreground/70">Your email</label>
                 <Input
                   type="email"
-                  placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
                   onKeyDown={(e) => e.key === "Enter" && sendOtp()}
                 />
-                <Button className="w-full" onClick={sendOtp} disabled={sendingOtp}>
-                  {sendingOtp ? <Loader2 className="animate-spin" size={16} /> : "Send code"}
+                <Button className="w-full" disabled={sendingOtp} onClick={sendOtp}>
+                  {sendingOtp ? <Loader2 className="animate-spin mr-2" size={16} /> : null}
+                  Send verification code
                 </Button>
-                <p className="text-xs text-foreground/40 text-center">
-                  One raver account per device — keep it fair for everyone 🙂
-                </p>
               </div>
             ) : (
-              <div className="space-y-4">
-                <label className="text-sm text-foreground/70">
-                  Enter the 6-digit code sent to {email}
-                </label>
-                <InputOTP maxLength={6} value={otp} onChange={setOtp}>
-                  <InputOTPGroup>
-                    {[...Array(6)].map((_, i) => (
-                      <InputOTPSlot key={i} index={i} />
-                    ))}
-                  </InputOTPGroup>
-                </InputOTP>
-                <Button className="w-full" onClick={verifyOtp} disabled={verifyingOtp}>
-                  {verifyingOtp ? <Loader2 className="animate-spin" size={16} /> : "Verify"}
+              <div className="space-y-4 text-center">
+                <p className="text-sm text-foreground/70">
+                  We emailed a 6-digit code to <span className="font-bold">{email}</span>
+                </p>
+                <div className="flex justify-center">
+                  <InputOTP maxLength={6} value={otp} onChange={setOtp}>
+                    <InputOTPGroup>
+                      <InputOTPSlot index={0} />
+                      <InputOTPSlot index={1} />
+                      <InputOTPSlot index={2} />
+                      <InputOTPSlot index={3} />
+                      <InputOTPSlot index={4} />
+                      <InputOTPSlot index={5} />
+                    </InputOTPGroup>
+                  </InputOTP>
+                </div>
+                <Button className="w-full" disabled={verifyingOtp} onClick={verifyOtp}>
+                  {verifyingOtp ? <Loader2 className="animate-spin mr-2" size={16} /> : null}
+                  Verify & continue
                 </Button>
                 <button
-                  className="text-sm text-foreground/50 hover:text-primary"
+                  className="text-xs text-foreground/50 hover:text-foreground underline block mx-auto"
                   onClick={() => setAuthStep("email")}
                 >
                   Use a different email
@@ -336,16 +343,11 @@ const Partner = () => {
         )}
 
         {session && profileLoading && (
-          <div className="flex justify-center py-20">
+          <div className="flex justify-center py-12">
             <Loader2 className="animate-spin text-primary" size={28} />
           </div>
         )}
 
-        {/* FIX: this box used to also require `!agreedDisclaimer` to show,
-            which made it (and its own Continue button) vanish the instant
-            the checkbox was checked — before the user could ever tap
-            Continue. The checkbox should only gate the button, not the
-            whole box's visibility. */}
         {session && !profileLoading && !profile && !showForm && (
           <div className="bg-card border border-border rounded-xl p-6 space-y-4 animate-fade-up">
             <h2 className="font-display text-xl">Before you continue</h2>
@@ -378,57 +380,67 @@ const Partner = () => {
             </h2>
 
             <div>
-              <label className="text-sm text-foreground/70 block mb-1">Name</label>
-              <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+              <label className="text-sm text-foreground/70 block mb-1">Display name</label>
+              <Input
+                maxLength={30}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="How should people call you?"
+              />
             </div>
 
-            <div className="flex gap-4">
-              <div className="flex-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
                 <label className="text-sm text-foreground/70 block mb-1">Age</label>
-                <Input type="number" min={18} value={age} onChange={(e) => setAge(e.target.value)} />
+                <Input
+                  type="number"
+                  min={18}
+                  max={99}
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
+                  placeholder="18+"
+                />
               </div>
-              <div className="flex-1">
+              <div>
                 <label className="text-sm text-foreground/70 block mb-1">Gender</label>
                 <div className="flex gap-2">
                   {GENDERS.map((g) => (
-                    <button
+                    <Button
                       key={g}
+                      type="button"
+                      variant={gender === g ? "default" : "outline"}
+                      className="flex-1"
                       onClick={() => setGender(g)}
-                      className={`px-3 py-2 rounded-lg text-sm border ${
-                        gender === g
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "border-border text-foreground/70"
-                      }`}
                     >
                       {g}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="text-sm text-foreground/70 block mb-1">Looking for</label>
-              <div className="flex gap-2 flex-wrap">
+              <label className="text-sm text-foreground/70 block mb-1">
+                Who are you looking to meet?
+              </label>
+              <div className="flex gap-2">
                 {LOOKING_FOR_OPTIONS.map((opt) => (
-                  <button
+                  <Button
                     key={opt}
+                    type="button"
+                    variant={lookingFor.includes(opt) ? "default" : "outline"}
+                    className="flex-1 text-xs"
                     onClick={() => toggleLookingFor(opt)}
-                    className={`px-3 py-2 rounded-lg text-sm border ${
-                      lookingFor.includes(opt)
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "border-border text-foreground/70"
-                    }`}
                   >
                     {opt}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
 
             <div>
               <label className="text-sm text-foreground/70 block mb-1">
-                Bio ({bio.length}/150)
+                Bio <span className="text-xs text-foreground/40">({bio.length}/150)</span>
               </label>
               <Textarea
                 maxLength={150}
@@ -448,7 +460,7 @@ const Partner = () => {
                     <img src={url} className="w-full h-full object-cover rounded-lg" />
                     <button
                       onClick={() => removeExistingPhoto(i)}
-                      className="absolute -top-2 -right-2 bg-destructive rounded-full p-1"
+                      className="absolute -top-2 -right-2 bg-destructive rounded-full p-1 text-white"
                     >
                       <X size={12} />
                     </button>
@@ -459,18 +471,20 @@ const Partner = () => {
                     <img src={url} className="w-full h-full object-cover rounded-lg" />
                     <button
                       onClick={() => removeNewPhoto(i)}
-                      className="absolute -top-2 -right-2 bg-destructive rounded-full p-1"
+                      className="absolute -top-2 -right-2 bg-destructive rounded-full p-1 text-white"
                     >
                       <X size={12} />
                     </button>
                   </div>
                 ))}
                 {existingPhotoUrls.length + photos.length < 3 && (
-                  <label className="w-20 h-20 border border-dashed border-border rounded-lg flex items-center justify-center cursor-pointer text-foreground/50 hover:text-primary hover:border-primary">
+                  <label className="w-20 h-20 border-2 border-dashed border-border rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-colors text-foreground/50 hover:text-foreground">
                     <Upload size={18} />
+                    <span className="text-[10px] mt-1">Add</span>
                     <input
                       type="file"
                       accept="image/*"
+                      multiple
                       className="hidden"
                       onChange={handlePhotoSelect}
                     />
@@ -480,23 +494,34 @@ const Partner = () => {
             </div>
 
             <div className="flex gap-2">
-              {profile?.status === "approved" && (
-                <Button variant="outline" className="flex-1" onClick={() => setShowForm(false)}>
+              {profile && (
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  disabled={submitting}
+                  onClick={() => setShowForm(false)}
+                >
                   Cancel
                 </Button>
               )}
-              <Button className="flex-1" onClick={submitProfile} disabled={submitting}>
-                {submitting ? <Loader2 className="animate-spin" size={16} /> : "Submit for review"}
+              <Button
+                className="flex-1"
+                disabled={submitting}
+                onClick={submitProfile}
+              >
+                {submitting ? <Loader2 className="animate-spin mr-2" size={16} /> : null}
+                {profile ? "Save & resubmit" : "Submit profile"}
               </Button>
             </div>
           </div>
         )}
 
-        {session && !profileLoading && profile?.status === "pending" && (
-          <div className="bg-card border border-border rounded-xl p-6 text-center animate-fade-up">
-            <p className="font-display text-lg mb-1">Almost there ⏳</p>
-            <p className="text-sm text-foreground/60">
-              You'll be live in about 2 minutes. Keep this page open — it'll switch on by itself.
+        {session && !profileLoading && profile?.status === "pending" && !showForm && (
+          <div className="bg-card border border-border rounded-xl p-6 text-center space-y-3 animate-fade-up">
+            <p className="font-display text-lg">Hang tight!</p>
+            <p className="text-sm text-foreground/60 leading-relaxed">
+              We're doing a quick safety check on your profile. It'll go live automatically
+              in about 2 minutes. Feel free to leave this page and come back.
             </p>
           </div>
         )}
@@ -521,7 +546,10 @@ const Partner = () => {
 
         {session && !profileLoading && profile?.status === "approved" && !showForm && (
           <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
-            <TabsList className="grid grid-cols-3 w-full mb-6">
+            <TabsList className="grid grid-cols-4 w-full mb-6">
+              <TabsTrigger value="feed" className="gap-1.5">
+                <Flame size={14} /> Feed
+              </TabsTrigger>
               <TabsTrigger value="swipe" className="gap-1.5">
                 <Heart size={14} /> Swipe
               </TabsTrigger>
@@ -538,6 +566,16 @@ const Partner = () => {
               </TabsTrigger>
             </TabsList>
 
+            <TabsContent value="feed">
+              <RaverSocialFeed
+                currentUserId={session.user.id}
+                currentUserProfile={{
+                  display_name: profile.display_name,
+                  photo_urls: profile.photo_urls || [],
+                }}
+              />
+            </TabsContent>
+
             <TabsContent value="swipe">
               <SwipeDeck currentUserId={session.user.id} />
             </TabsContent>
@@ -553,34 +591,41 @@ const Partner = () => {
             </TabsContent>
 
             <TabsContent value="profile">
-              <div className="bg-card border border-border rounded-xl overflow-hidden animate-fade-up">
-                {profile.photo_urls?.[0] && (
-                  <img src={profile.photo_urls[0]} className="w-full h-64 object-cover" />
-                )}
-                <div className="p-5 space-y-3">
-                  <div>
-                    <h3 className="font-display text-xl">
-                      {profile.display_name}, {profile.age}
-                    </h3>
-                    <p className="text-xs text-foreground/50">{profile.gender}</p>
-                  </div>
-                  <p className="text-sm text-foreground/70">{profile.bio}</p>
-                  <p className="text-xs text-foreground/50">
-                    Looking for: {profile.looking_for.join(", ")}
-                  </p>
-                  {profile.photo_urls?.length > 1 && (
-                    <div className="flex gap-2">
-                      {profile.photo_urls.slice(1).map((url, i) => (
-                        <img key={i} src={url} className="w-16 h-16 rounded-lg object-cover" />
-                      ))}
-                    </div>
+              <div className="space-y-6 animate-fade-up">
+                <RaverEditionPassport
+                  displayName={profile.display_name}
+                  count={profile.verified_editions_count || 0}
+                />
+
+                <div className="bg-card border border-border rounded-xl overflow-hidden">
+                  {profile.photo_urls?.[0] && (
+                    <img src={profile.photo_urls[0]} className="w-full h-64 object-cover" />
                   )}
-                  <Button variant="outline" className="w-full" onClick={startEdit}>
-                    Edit profile
-                  </Button>
-                  <p className="text-xs text-foreground/40 text-center pt-1">
-                    Editing sends your profile back for a quick re-review.
-                  </p>
+                  <div className="p-5 space-y-3">
+                    <div>
+                      <h3 className="font-display text-xl">
+                        {profile.display_name}, {profile.age}
+                      </h3>
+                      <p className="text-xs text-foreground/50">{profile.gender}</p>
+                    </div>
+                    <p className="text-sm text-foreground/70">{profile.bio}</p>
+                    <p className="text-xs text-foreground/50">
+                      Looking for: {profile.looking_for.join(", ")}
+                    </p>
+                    {profile.photo_urls?.length > 1 && (
+                      <div className="flex gap-2">
+                        {profile.photo_urls.slice(1).map((url, i) => (
+                          <img key={i} src={url} className="w-16 h-16 rounded-lg object-cover" />
+                        ))}
+                      </div>
+                    )}
+                    <Button variant="outline" className="w-full" onClick={startEdit}>
+                      Edit profile
+                    </Button>
+                    <p className="text-xs text-foreground/40 text-center pt-1">
+                      Editing sends your profile back for a quick re-review.
+                    </p>
+                  </div>
                 </div>
               </div>
             </TabsContent>
