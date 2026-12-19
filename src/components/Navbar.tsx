@@ -9,7 +9,7 @@ const navLinks = [
   { label: "Events", path: "/events" },
   { label: "About", path: "/about" },
   { label: "Gallery", path: "/gallery" },
-  { label: "Find A Raver👥", path: "/partner" },
+  { label: "RaveMeet", path: "/partner" },
   { label: "Tickets", path: "/tickets" },
 ];
 
