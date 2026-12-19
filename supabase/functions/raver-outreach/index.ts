@@ -1,5 +1,5 @@
-// Automatic Find A Raver outreach, safe to call often (idempotent, small batches):
-//  1. Invite past ticket buyers (any edition) who have no Find A Raver profile — once each.
+// Automatic RaveMeet outreach, safe to call often (idempotent, small batches):
+//  1. Invite past ticket buyers (any edition) who have no RaveMeet profile — once each.
 //  2. "New ravers just dropped" alerts to approved members, max once per 12h each.
 // GET ?optout=<email>&sig=<sig> records an opt-out.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
@@ -24,7 +24,7 @@ const optoutUrl = async (email: string) =>
 function shell(inner: string, unsub: string) {
   return `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;">
   <div style="background:#0a0a0a;padding:32px 24px;text-align:center;">
-    <p style="margin:0;color:#f5a623;font-size:11px;font-weight:bold;letter-spacing:3px;">OTOWN PARTY · FIND A RAVER 👥</p>
+    <p style="margin:0;color:#f5a623;font-size:11px;font-weight:bold;letter-spacing:3px;">OTOWN PARTY · RAVEMEET</p>
   </div>
   <div style="padding:28px;color:#0a0a0a;">${inner}</div>
   <div style="padding:16px 28px;background:#fafafa;text-align:center;font-size:12px;color:#888;">
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     const email = optEmail.trim().toLowerCase();
     const ok = (await sign(email)) === url.searchParams.get("sig");
     if (ok) await admin.from("raver_email_optouts").upsert({ email });
-    return new Response(`<html><body style="background:#0a0a0a;color:#fff;font-family:Arial;text-align:center;padding:60px"><h2 style="color:#f5a623">${ok ? "You're unsubscribed" : "Invalid link"}</h2><p>${ok ? "You won't get Find A Raver invites or alerts anymore. Ticket emails still arrive as normal." : ""}</p></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    return new Response(`<html><body style="background:#0a0a0a;color:#fff;font-family:Arial;text-align:center;padding:60px"><h2 style="color:#f5a623">${ok ? "You're unsubscribed" : "Invalid link"}</h2><p>${ok ? "You won't get RaveMeet invites or alerts anymore. Ticket emails still arrive as normal." : ""}</p></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
 
   try {
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     const resendKey = Deno.env.get("RESEND_API_KEY")!;
     const ticketFrom = Deno.env.get("RESEND_FROM_EMAIL") || "";
     const m = ticketFrom.match(/@([^<>\s]+?)>?\s*$/);
-    const from = Deno.env.get("OTP_FROM_EMAIL") || (m ? `Find A Raver <raver@${m[1]}>` : "Find A Raver <onboarding@resend.dev>");
+    const from = Deno.env.get("OTP_FROM_EMAIL") || (m ? `RaveMeet <raver@${m[1]}>` : "RaveMeet <onboarding@resend.dev>");
     const send = async (to: string, subject: string, html: string) => {
       const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" }, body: JSON.stringify({ from, to: [to], subject, html }) });
       if (!r.ok) console.error("Resend", to, r.status, await r.text());
@@ -103,12 +103,12 @@ Deno.serve(async (req) => {
       if (!claimed?.length) continue;
       const html = shell(`
         <h1 style="margin:0 0 12px;font-size:26px;">You raved with us. Now find <span style="color:#f5a623">who you'll rave with next.</span> ⚡</h1>
-        <p style="font-size:15px;line-height:1.6;">The Otown crowd is already inside <b>Find A Raver 👥</b> — swiping, matching and sliding into voice notes before the next party drops.</p>
-        <p style="font-size:15px;line-height:1.6;">🔥 Swipe through real ravers from the Otown community<br/>💬 Match &amp; chat — text or voice notes<br/>🕺 Link up at the gate and faaji together</p>
+        <p style="font-size:15px;line-height:1.6;">The Otown crowd is already inside <b>RaveMeet</b> — posting fits, adding each other and sending voice notes before the next party drops.</p>
+        <p style="font-size:15px;line-height:1.6;">🔥 See real ravers from the Otown community<br/>💬 Add each other &amp; chat — text or voice notes<br/>🕺 Link up at the gate and faaji together</p>
         <p style="font-size:15px;line-height:1.6;">Sign-up takes one minute: your email, a code, a few pics. That's it.</p>
-        ${btn("Find My Raver 👥")}
+        ${btn("Join RaveMeet")}
         <p style="font-size:13px;color:#666;text-align:center;">Don't rave alone. Your people are waiting.</p>`, await optoutUrl(email));
-      if (await send(email, "Your next rave partner is already inside 👥⚡", html)) invitesSent++;
+      if (await send(email, "Your next rave partner is already on RaveMeet", html)) invitesSent++;
       else await admin.from("raver_invites_sent").delete().eq("email", email);
     }
 
@@ -141,8 +141,8 @@ Deno.serve(async (req) => {
       const n = fresh.length;
       const html = shell(`
         <h1 style="margin:0 0 12px;font-size:24px;">${n === 1 ? "A new raver just" : `${n} new ravers just`} dropped 👀</h1>
-        <p style="font-size:15px;line-height:1.6;">Hey ${esc(me.display_name ?? "Raver")}, fresh faces just joined Find A Raver since you last swiped. Get in there before someone else matches first.</p>
-        ${btn("Go Swipe 🔥")}`, await optoutUrl(email));
+        <p style="font-size:15px;line-height:1.6;">Hey ${esc(me.display_name ?? "Raver")}, new ravers just joined RaveMeet since you last visited. Come and say hi.</p>
+        ${btn("Open RaveMeet")}`, await optoutUrl(email));
       if (await send(email, n === 1 ? "A new raver just joined 👀" : `${n} new ravers just joined 👀`, html)) alertsSent++;
     }
     return json({ success: true, invitesSent, invitesRemaining: Math.max(0, pending.length - INVITE_BATCH), alertsSent });
