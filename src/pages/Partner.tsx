@@ -17,6 +17,7 @@ import NewMatchPopup from "@/components/partner/NewMatchPopup";
 import { RaverSocialFeed } from "@/components/partner/RaverSocialFeed";
 import RaverProfileView from "@/components/partner/RaverProfileView";
 import RaverAvatar from "@/components/partner/RaverAvatar";
+import RaverEditionPassport from "@/components/partner/RaverEditionPassport";
 import { useRavers } from "@/hooks/useRavers";
 import { usePartnerInbox, type InboxMatch } from "@/hooks/usePartnerInbox";
 import {
@@ -31,6 +32,10 @@ import {
   Send,
   LogOut,
   ShieldCheck,
+  Compass,
+  MessageCircle,
+  MoreHorizontal,
+  ExternalLink,
 } from "lucide-react";
 
 const db = supabase as any;
@@ -119,13 +124,6 @@ const Partner = () => {
     if (session?.user?.id) fetchProfile();
   }, [session?.user?.id]);
 
-  useEffect(() => {
-    if (profile?.status !== "pending") return;
-    const due = profile.auto_approve_at ? new Date(profile.auto_approve_at).getTime() - Date.now() : 120000;
-    const t = setTimeout(() => fetchProfile(), Math.max(3000, due + 1500));
-    return () => clearTimeout(t);
-  }, [profile?.status, profile?.auto_approve_at]);
-
   const fetchProfile = async () => {
     setProfileLoading(true);
     try {
@@ -149,28 +147,30 @@ const Partner = () => {
         setProfile(null);
       }
     } catch (e: any) {
-      console.error(e);
+      toast.error(e.message || "Couldn't load profile");
     } finally {
       setProfileLoading(false);
     }
   };
 
   const sendOtp = async () => {
-    if (!email || !email.includes("@")) {
+    if (!email.trim() || !email.includes("@")) {
       toast.error("Please enter a valid email address");
       return;
     }
     setSendingOtp(true);
     try {
       const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
-        options: { shouldCreateUser: true },
+        email: email.trim().toLowerCase(),
+        options: {
+          emailRedirectTo: window.location.origin + "/partner",
+        },
       });
       if (error) throw error;
       setAuthStep("otp");
-      toast.success("Verification code sent to your email!");
+      toast.success("Verification code sent! Check your inbox.");
     } catch (e: any) {
-      toast.error(e.message || "Could not send verification code");
+      toast.error(e.message || "Failed to send code");
     } finally {
       setSendingOtp(false);
     }
@@ -178,13 +178,13 @@ const Partner = () => {
 
   const verifyOtp = async () => {
     if (otp.length < 6) {
-      toast.error("Please enter the complete 6-digit code");
+      toast.error("Enter the 6-digit code");
       return;
     }
     setVerifyingOtp(true);
     try {
       const { data, error } = await supabase.auth.verifyOtp({
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         token: otp.trim(),
         type: "email",
       });
@@ -192,23 +192,22 @@ const Partner = () => {
       setSession(data.session);
       toast.success("Welcome to RaveMeet!");
     } catch (e: any) {
-      toast.error(e.message || "Invalid verification code");
+      toast.error(e.message || "Invalid or expired code");
     } finally {
       setVerifyingOtp(false);
     }
   };
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files?.length) return;
-    const files = Array.from(e.target.files);
-    const totalCount = existingPhotoUrls.length + photos.length + files.length;
-    if (totalCount > 4) {
-      toast.error("You can upload up to 4 photos");
-      return;
-    }
-    setPhotos((prev) => [...prev, ...files]);
-    const previews = files.map((f) => URL.createObjectURL(f));
-    setPhotoPreviews((prev) => [...prev, ...previews]);
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const remainingSlots = 6 - (existingPhotoUrls.length + photos.length);
+    const valid = files.slice(0, remainingSlots);
+
+    setPhotos((prev) => [...prev, ...valid]);
+    const newPreviews = valid.map((f) => URL.createObjectURL(f));
+    setPhotoPreviews((prev) => [...prev, ...newPreviews]);
   };
 
   const removeExistingPhoto = (idx: number) => {
@@ -221,144 +220,134 @@ const Partner = () => {
   };
 
   const toggleLookingFor = (opt: string) => {
-    setLookingFor((prev) =>
-      prev.includes(opt) ? prev.filter((o) => o !== opt) : [...prev, opt]
-    );
+    setLookingFor((prev) => (prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt]));
   };
 
-  const submitProfile = async () => {
-    if (!displayName.trim()) return toast.error("Please enter your name");
-    const ageNum = parseInt(age, 10);
-    if (!ageNum || ageNum < 18 || ageNum > 99)
-      return toast.error("You must be 18 or older to join");
-    if (!gender) return toast.error("Please select your gender");
-    if (lookingFor.length === 0)
-      return toast.error("Please select who you're looking for");
-    if (!bio.trim()) return toast.error("Please write a short bio");
-    if (existingPhotoUrls.length + photos.length === 0)
-      return toast.error("Please add at least one photo");
+  const handleSubmitProfile = async () => {
+    if (!displayName.trim()) return toast.error("Enter a display name");
+    const numAge = parseInt(age, 10);
+    if (!numAge || numAge < 18 || numAge > 99) return toast.error("You must be 18 or older to join");
+    if (!gender) return toast.error("Select your gender");
+    if (!lookingFor.length) return toast.error("Select who you're looking for");
+    if (existingPhotoUrls.length + photos.length === 0) return toast.error("Upload at least one photo");
 
     setSubmitting(true);
     try {
-      const uploadedUrls: string[] = [];
+      const newUrls: string[] = [];
       for (const file of photos) {
-        const ext = file.name.split(".").pop();
-        const path = `${session.user.id}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-        const { error: uploadErr } = await supabase.storage
-          .from("partner-photos")
-          .upload(path, file);
-        if (uploadErr) throw uploadErr;
-
-        const { data: pubData } = supabase.storage
-          .from("partner-photos")
-          .getPublicUrl(path);
-        if (pubData?.publicUrl) uploadedUrls.push(pubData.publicUrl);
+        const ext = file.name.split(".").pop() || "jpg";
+        const path = `${session.user.id}/${crypto.randomUUID()}.${ext}`;
+        const up = await supabase.storage.from("partner-photos").upload(path, file, { contentType: file.type });
+        if (up.error) throw up.error;
+        const { data: pub } = supabase.storage.from("partner-photos").getPublicUrl(path);
+        newUrls.push(pub.publicUrl);
       }
 
-      const finalPhotoUrls = [...existingPhotoUrls, ...uploadedUrls];
-      const autoApproveAt = new Date(Date.now() + 120000).toISOString();
+      const allPhotos = [...existingPhotoUrls, ...newUrls];
 
       const payload = {
         user_id: session.user.id,
         display_name: displayName.trim(),
-        age: ageNum,
+        age: numAge,
         gender,
         looking_for: lookingFor,
         bio: bio.trim(),
-        photo_urls: finalPhotoUrls,
-        status: "pending" as ProfileStatus,
-        auto_approve_at: autoApproveAt,
-        device_id: deviceId,
+        photo_urls: allPhotos,
+        status: "approved",
       };
 
-      if (profile) {
-        const { error } = await db
-          .from("partner_profiles")
-          .update(payload)
-          .eq("user_id", session.user.id);
-        if (error) throw error;
-      } else {
-        const { error } = await db.from("partner_profiles").insert(payload);
-        if (error) throw error;
-      }
+      const { data, error } = await db.from("partner_profiles").upsert(payload, { onConflict: "user_id" }).select().single();
+      if (error) throw error;
 
+      setProfile(data);
+      setShowForm(false);
       setPhotos([]);
       setPhotoPreviews([]);
-      setShowForm(false);
-      await fetchProfile();
-      toast.success("Profile submitted! It will go live in about 2 minutes.");
+      toast.success("Profile saved!");
+      reloadRavers();
     } catch (e: any) {
-      toast.error(e.message || "Failed to save profile");
+      toast.error(e.message || "Couldn't save profile");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const openChat = (match: InboxMatch) => {
-    setOpenMatch(match);
+  const goTab = (t: "home" | "explore" | "inbox" | "profile") => {
+    setViewUserId(null);
+    setTab(t);
+  };
+
+  const openProfile = (uid: string) => {
+    setViewUserId(uid);
+  };
+
+  const openChat = (m: InboxMatch) => {
+    setOpenMatch(m);
     setChatMinimized(false);
-    markRead(match.id);
   };
 
-  const handleShareProfile = () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      navigator.share({
-        title: "RaveMeet - Otown Party",
-        text: `Find me on RaveMeet`,
-        url,
-      });
-    } else {
-      navigator.clipboard.writeText(url);
-      toast.success("Profile link copied!");
-    }
-  };
+  const myId = session?.user?.id;
+  const isApproved = profile?.status === "approved";
+  const showFeed = !viewUserId && (tab === "home" || tab === "explore");
+  const activeTab = viewUserId ? null : tab;
 
-  if (authLoading) {
+  const suggestions = ravers.filter((r) => r.user_id !== myId && !addedIds.has(r.user_id));
+
+  const navItems = [
+    { id: "home" as const, label: "Home", icon: (active: boolean) => <Home size={26} strokeWidth={active ? 2.5 : 1.75} /> },
+    { id: "explore" as const, label: "Explore", icon: (active: boolean) => <Compass size={26} strokeWidth={active ? 2.5 : 1.75} /> },
+    { id: "inbox" as const, label: "Messages", icon: (active: boolean) => <MessageCircle size={26} strokeWidth={active ? 2.5 : 1.75} /> },
+  ];
+
+  /* ------------------------------------ AUTH & ONBOARDING ------------------------------------ */
+  if (authLoading || (session && profileLoading && !profile)) {
     return (
-      <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">
+      <div className="min-h-screen bg-black text-white flex items-center justify-center">
         <Loader2 className="animate-spin text-primary" size={32} />
       </div>
     );
   }
 
-  if (!session || !profile || profile.status !== "approved" || showForm) {
+  if (!session || !isApproved) {
     return (
-      <div className="min-h-screen bg-[#0a0a0a] text-foreground flex flex-col justify-between">
-        <header className="h-16 border-b border-white/10 px-6 flex items-center justify-between">
-          <Link to="/" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-primary transition-colors">
-            <ArrowLeft size={14} /> Back to Otown Party
+      <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col justify-between p-4 sm:p-6">
+        <header className="flex items-center justify-between max-w-md mx-auto w-full pt-2">
+          <Link
+            to="/"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-white transition-colors py-1 px-2.5 rounded-full bg-white/5 border border-white/10"
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Otown Party</span>
           </Link>
-          <div className="font-display font-black text-gradient-brand text-lg tracking-wider">
-            RAVEMEET
-          </div>
-          <div className="w-20" />
+          <span className="font-display font-bold text-lg tracking-wider text-primary">RAVEMEET</span>
         </header>
 
-        <main className="container mx-auto px-4 py-12 max-w-md flex-1 flex flex-col justify-center">
+        <main className="max-w-md mx-auto w-full py-6">
           {!session && (
-            <div className="bg-[#121212] border border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl animate-fade-up text-center">
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 text-primary mx-auto flex items-center justify-center">
-                <Flame size={28} />
+            <div className="bg-[#121212] border border-white/10 rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl animate-fade-up">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto">
+                <Flame size={26} />
               </div>
-              <div>
+              <div className="text-center">
                 <h1 className="font-display font-bold text-2xl text-foreground">Welcome to RaveMeet</h1>
                 <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-                  Connect, share your rave fits, post festival moments, and meet ravers before the bass drops.
+                  Connect, share your rave fits, and meet other ravers before the bass drops.
                 </p>
               </div>
 
               {authStep === "email" ? (
-                <div className="space-y-3.5 text-left">
-                  <label className="text-xs font-semibold text-foreground/80">Your Email Address</label>
-                  <Input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="raver@example.com"
-                    className="bg-[#181818] border-white/10 text-sm h-11 rounded-xl focus-visible:ring-primary"
-                    onKeyDown={(e) => e.key === "Enter" && sendOtp()}
-                  />
+                <div className="space-y-3 pt-2">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground/80 block mb-1">Your Email Address</label>
+                    <Input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="raver@example.com"
+                      className="bg-[#181818] border-white/10 text-sm h-11 rounded-xl"
+                      onKeyDown={(e) => e.key === "Enter" && sendOtp()}
+                    />
+                  </div>
                   <Button
                     className="w-full bg-primary text-primary-foreground font-semibold h-11 rounded-xl shadow-lg shadow-primary/20 hover:brightness-110"
                     disabled={sendingOtp}
@@ -369,9 +358,9 @@ const Partner = () => {
                   </Button>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  <p className="text-xs text-muted-foreground">
-                    Enter the 6-digit code sent to <span className="font-bold text-foreground">{email}</span>
+                <div className="space-y-4 pt-2">
+                  <p className="text-xs text-center text-muted-foreground">
+                    Enter the 6-digit code sent to <strong className="text-foreground">{email}</strong>
                   </p>
                   <div className="flex justify-center">
                     <InputOTP maxLength={6} value={otp} onChange={setOtp}>
@@ -404,13 +393,7 @@ const Partner = () => {
             </div>
           )}
 
-          {session && profileLoading && (
-            <div className="flex justify-center py-12">
-              <Loader2 className="animate-spin text-primary" size={32} />
-            </div>
-          )}
-
-          {session && !profileLoading && !profile && !showForm && (
+          {session && !profile && !showForm && (
             <div className="bg-[#121212] border border-white/10 rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl animate-fade-up">
               <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
                 <ShieldCheck size={24} />
@@ -418,7 +401,7 @@ const Partner = () => {
               <div>
                 <h2 className="font-display font-bold text-xl text-foreground">Community & Safety Standards</h2>
                 <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                  You must be 18 or older to use RaveMeet. Be respectful, meet in public spots, tell your squad where you're going, and keep the rave energy safe and positive.
+                  You must be 18 or older to use RaveMeet. Be respectful, meet in public festival areas, and keep the rave energy safe.
                 </p>
               </div>
 
@@ -441,13 +424,13 @@ const Partner = () => {
             </div>
           )}
 
-          {session && !profileLoading && showForm && (
-            <div className="bg-[#121212] border border-white/10 rounded-2xl p-6 space-y-5 shadow-2xl animate-fade-up">
+          {session && (showForm || (!profile && agreedDisclaimer)) && (
+            <div className="bg-[#121212] border border-white/10 rounded-2xl p-6 space-y-4 shadow-2xl animate-fade-up">
               <h2 className="font-display font-bold text-xl text-foreground">
-                {profile ? "Edit Profile" : "Create Your Raver Profile"}
+                {profile ? "Edit Raver Profile" : "Create Your Raver Profile"}
               </h2>
 
-              <div className="space-y-4 text-xs">
+              <div className="space-y-3.5 text-xs">
                 <div>
                   <label className="font-semibold text-foreground/80 block mb-1">Display Name</label>
                   <Input
@@ -471,7 +454,7 @@ const Partner = () => {
                   </div>
                   <div>
                     <label className="font-semibold text-foreground/80 block mb-1">Gender</label>
-                    <div className="flex gap-2">
+                    <div className="flex gap-1.5">
                       {GENDERS.map((g) => (
                         <button
                           key={g}
@@ -492,7 +475,7 @@ const Partner = () => {
 
                 <div>
                   <label className="font-semibold text-foreground/80 block mb-1">Looking For</label>
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5">
                     {LOOKING_FOR_OPTIONS.map((opt) => (
                       <button
                         key={opt}
@@ -515,153 +498,100 @@ const Partner = () => {
                   <Textarea
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
-                    placeholder="Tell other ravers your favorite genres, squad vibes, or how you like to party..."
-                    className="bg-[#181818] border-white/10 rounded-xl min-h-[70px]"
+                    placeholder="Tell other ravers your music tastes, favorite DJs, or festival squad vibes..."
+                    className="bg-[#181818] border-white/10 rounded-xl min-h-[65px]"
                   />
                 </div>
 
                 <div>
-                  <label className="font-semibold text-foreground/80 block mb-1.5">Profile Photos (1-4)</label>
-                  <div className="flex gap-2.5 flex-wrap">
+                  <label className="font-semibold text-foreground/80 block mb-1">Photos (Up to 6)</label>
+                  <div className="grid grid-cols-3 gap-2 pt-1">
                     {existingPhotoUrls.map((url, i) => (
-                      <div key={`ex-${i}`} className="relative w-16 h-16 rounded-xl overflow-hidden border border-white/10">
-                        <img src={url} alt="Profile" className="w-full h-full object-cover" />
+                      <div key={`ex-${i}`} className="relative aspect-square rounded-xl overflow-hidden bg-black">
+                        <img src={url} alt="" className="w-full h-full object-cover" />
                         <button
+                          type="button"
                           onClick={() => removeExistingPhoto(i)}
-                          className="absolute top-1 right-1 bg-destructive rounded-full p-1 text-white"
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center"
                         >
-                          <X size={10} />
+                          <X size={12} />
                         </button>
                       </div>
                     ))}
-                    {photoPreviews.map((url, i) => (
-                      <div key={`new-${i}`} className="relative w-16 h-16 rounded-xl overflow-hidden border border-white/10">
-                        <img src={url} alt="Profile preview" className="w-full h-full object-cover" />
+                    {photoPreviews.map((src, i) => (
+                      <div key={`new-${i}`} className="relative aspect-square rounded-xl overflow-hidden bg-black">
+                        <img src={src} alt="" className="w-full h-full object-cover" />
                         <button
+                          type="button"
                           onClick={() => removeNewPhoto(i)}
-                          className="absolute top-1 right-1 bg-destructive rounded-full p-1 text-white"
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center"
                         >
-                          <X size={10} />
+                          <X size={12} />
                         </button>
                       </div>
                     ))}
-                    {existingPhotoUrls.length + photos.length < 4 && (
-                      <label className="w-16 h-16 border-2 border-dashed border-white/15 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-colors text-muted-foreground hover:text-foreground">
-                        <Upload size={16} />
-                        <span className="text-[9px] mt-1">Add</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          className="hidden"
-                          onChange={handlePhotoSelect}
-                        />
+                    {existingPhotoUrls.length + photos.length < 6 && (
+                      <label className="aspect-square rounded-xl border border-dashed border-white/20 hover:border-primary/50 bg-[#181818] flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors text-muted-foreground hover:text-foreground">
+                        <Upload size={18} />
+                        <span className="text-[10px]">Add</span>
+                        <input type="file" accept="image/*" multiple onChange={handlePhotoSelect} className="hidden" />
                       </label>
                     )}
                   </div>
                 </div>
 
-                <div className="flex gap-2 pt-2">
+                <div className="pt-2 flex gap-2">
                   {profile && (
                     <Button
+                      type="button"
                       variant="outline"
                       className="flex-1 border-white/10"
-                      disabled={submitting}
                       onClick={() => setShowForm(false)}
                     >
                       Cancel
                     </Button>
                   )}
                   <Button
-                    className="flex-1 bg-primary text-primary-foreground font-semibold hover:brightness-110"
+                    type="button"
+                    className="flex-1 bg-primary text-primary-foreground font-semibold h-10 rounded-xl"
                     disabled={submitting}
-                    onClick={submitProfile}
+                    onClick={handleSubmitProfile}
                   >
                     {submitting ? <Loader2 className="animate-spin mr-2" size={16} /> : null}
-                    Save & Submit Profile
+                    Save Profile
                   </Button>
                 </div>
               </div>
             </div>
           )}
-
-          {session && !profileLoading && profile?.status === "pending" && !showForm && (
-            <div className="bg-[#121212] border border-white/10 rounded-2xl p-8 text-center space-y-3 shadow-2xl animate-fade-up">
-              <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 text-primary mx-auto flex items-center justify-center">
-                <Loader2 className="animate-spin" size={24} />
-              </div>
-              <h3 className="font-display font-bold text-lg text-foreground">Reviewing Profile...</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed max-w-sm mx-auto">
-                Safety verification in progress. Your profile goes live automatically in ~2 minutes!
-              </p>
-            </div>
-          )}
         </main>
 
-        <footer className="py-4 text-center text-[11px] text-muted-foreground border-t border-white/5">
+        <footer className="text-center text-xs text-muted-foreground py-2">
           © 2026 Otown Party · RaveMeet Community
         </footer>
       </div>
     );
   }
 
-  const myId: string = session.user.id;
-  const matchFor = (userId: string) =>
-    matches.find((m) => m.other?.user_id === userId) ?? null;
-
-  const goTab = (t: typeof tab) => {
-    setViewUserId(null);
-    setTab(t);
-    window.scrollTo({ top: 0 });
-  };
-
-  const openProfile = (userId: string) => {
-    if (userId === myId) return goTab("profile");
-    setViewUserId(userId);
-    window.scrollTo({ top: 0 });
-  };
-
-  const suggestions = ravers.filter((r) => !addedIds.has(r.user_id));
-  const showFeed = !viewUserId && (tab === "home" || tab === "explore");
-  const myProfileData = {
-    user_id: myId,
-    display_name: profile.display_name,
-    age: profile.age,
-    gender: profile.gender,
-    bio: profile.bio,
-    looking_for: profile.looking_for,
-    photo_urls: profile.photo_urls,
-    verified_editions_count: profile.verified_editions_count,
-  };
-
-  const navItems: { id: typeof tab; label: string; icon: (active: boolean) => JSX.Element }[] = [
-    { id: "home", label: "Home", icon: (a) => <Home size={26} strokeWidth={a ? 2.4 : 1.75} fill={a ? "currentColor" : "none"} /> },
-    { id: "explore", label: "Search", icon: (a) => <Search size={26} strokeWidth={a ? 2.8 : 1.75} /> },
-    { id: "inbox", label: "Messages", icon: (a) => <Send size={25} strokeWidth={a ? 2.4 : 1.75} fill={a ? "currentColor" : "none"} /> },
-  ];
-  const activeTab = viewUserId ? null : tab;
-
+  /* ------------------------------------ INSTAGRAM-STYLE APP LAYOUT ------------------------------------ */
   return (
-    <div
-      className="min-h-screen bg-black text-white flex justify-center"
-      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif' }}
-    >
+    <div className="min-h-screen bg-black text-white flex justify-center">
       {/* DESKTOP SIDEBAR */}
-      <aside className="hidden md:flex flex-col justify-between w-[72px] lg:w-[244px] h-screen sticky top-0 border-r border-[#262626] px-3 pt-8 pb-5 shrink-0">
-        <div className="space-y-2">
-          <button onClick={() => goTab("home")} className="px-3 pb-6 block text-left">
-            <span className="hidden lg:block text-[22px] font-bold tracking-tight">RaveMeet</span>
-            <Flame className="lg:hidden" size={26} />
+      <aside className="hidden md:flex flex-col justify-between w-[72px] lg:w-[244px] h-screen sticky top-0 border-r border-[#262626] px-3 pt-6 pb-5 shrink-0">
+        <div className="space-y-1.5">
+          <button onClick={() => goTab("home")} className="px-3 pb-4 block text-left">
+            <span className="hidden lg:block font-display text-[22px] font-bold tracking-tight text-primary">RaveMeet</span>
+            <Flame className="lg:hidden text-primary" size={26} />
           </button>
 
           {navItems.map((n) => (
             <button
               key={n.id}
               onClick={() => goTab(n.id)}
-              className="relative w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
+              className="relative w-full flex items-center gap-4 p-3 rounded-xl hover:bg-white/10 transition-colors"
             >
               {n.icon(activeTab === n.id)}
-              <span className={`hidden lg:block text-base ${activeTab === n.id ? "font-bold" : ""}`}>{n.label}</span>
+              <span className={`hidden lg:block text-sm ${activeTab === n.id ? "font-bold" : ""}`}>{n.label}</span>
               {n.id === "inbox" && totalUnread > 0 && (
                 <span className="absolute top-2 left-7 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3040] text-white text-[11px] font-semibold flex items-center justify-center">
                   {totalUnread}
@@ -672,58 +602,72 @@ const Partner = () => {
 
           <button
             onClick={() => setCreateOpen(true)}
-            className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
+            className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-white/10 transition-colors"
           >
             <Plus size={26} strokeWidth={1.75} />
-            <span className="hidden lg:block text-base">Create</span>
+            <span className="hidden lg:block text-sm">Create Fit</span>
           </button>
 
           <button
             onClick={() => goTab("profile")}
-            className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
+            className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-white/10 transition-colors"
           >
             <RaverAvatar
               src={profile.photo_urls?.[0]}
               name={profile.display_name}
               size={26}
-              className={activeTab === "profile" ? "ring-2 ring-white" : ""}
+              className={activeTab === "profile" ? "ring-2 ring-primary" : ""}
             />
-            <span className={`hidden lg:block text-base ${activeTab === "profile" ? "font-bold" : ""}`}>Profile</span>
+            <span className={`hidden lg:block text-sm ${activeTab === "profile" ? "font-bold" : ""}`}>My Profile</span>
           </button>
         </div>
 
-        <div className="space-y-1">
-          <Link to="/" className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors">
-            <ArrowLeft size={24} strokeWidth={1.75} />
-            <span className="hidden lg:block text-base">Otown Party</span>
+        {/* BOTTOM SIDEBAR LINKS: PROMINENT OTOWN PARTY RETURN BUTTON */}
+        <div className="space-y-2 pt-4 border-t border-[#262626]">
+          <Link
+            to="/"
+            className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl bg-primary/10 border border-primary/25 hover:bg-primary/20 text-white font-semibold transition-all group"
+            title="Return to Otown Party main dashboard"
+          >
+            <ArrowLeft size={18} className="text-primary group-hover:-translate-x-0.5 transition-transform" />
+            <span className="hidden lg:block text-xs text-primary">Back to Otown Party</span>
           </Link>
+
           <button
             onClick={() => supabase.auth.signOut()}
-            className="w-full flex items-center gap-4 p-3 rounded-lg hover:bg-white/10 transition-colors"
+            className="w-full flex items-center gap-3.5 px-3 py-2 rounded-xl text-white/60 hover:text-destructive hover:bg-destructive/10 transition-colors"
           >
-            <LogOut size={24} strokeWidth={1.75} />
-            <span className="hidden lg:block text-base">Log out</span>
+            <LogOut size={18} strokeWidth={1.75} />
+            <span className="hidden lg:block text-xs">Log out</span>
           </button>
         </div>
       </aside>
 
-      {/* MAIN COLUMN */}
+      {/* MAIN CONTENT COLUMN */}
       <main
-        className={`flex-1 w-full min-w-0 pb-28 md:pb-10 md:pt-4 ${
-          tab === "home" && !viewUserId ? "max-w-[470px]" : "max-w-[630px]"
+        className={`flex-1 w-full min-w-0 pb-28 md:pb-10 md:pt-2 ${
+          tab === "home" && !viewUserId ? "max-w-[470px]" : "max-w-[620px]"
         }`}
       >
-        {/* Home top bar */}
-        {tab === "home" && !viewUserId && (
-          <div className="md:hidden sticky top-0 z-30 bg-black h-12 px-4 flex items-center justify-between">
-            <button onClick={() => setCreateOpen(true)} aria-label="New post" className="p-1 -ml-1">
-              <Plus size={28} strokeWidth={1.75} />
-            </button>
-            <span className="text-[22px] font-bold tracking-tight">RaveMeet</span>
-            <span className="w-7" />
-          </div>
-        )}
+        {/* MOBILE TOP BAR (AVAILABLE ON ALL VIEWS) WITH DIRECT "BACK TO OTOWN" BUTTON */}
+        <div className="md:hidden sticky top-0 z-30 bg-black/90 backdrop-blur-md h-12 px-4 flex items-center justify-between border-b border-white/10">
+          <Link
+            to="/"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold text-white transition-all"
+            aria-label="Return to Otown Party"
+          >
+            <ArrowLeft size={14} className="text-primary" />
+            <span>Otown Party</span>
+          </Link>
 
+          <span className="font-display font-bold text-lg text-primary tracking-wide">RAVEMEET</span>
+
+          <button onClick={() => setCreateOpen(true)} aria-label="New post" className="p-1 text-white">
+            <Plus size={24} />
+          </button>
+        </div>
+
+        {/* FEED / EXPLORE */}
         <div className={showFeed ? "" : "hidden"}>
           <RaverSocialFeed
             mode={tab === "explore" ? "explore" : "home"}
@@ -742,171 +686,198 @@ const Partner = () => {
           />
         </div>
 
+        {/* OTHER RAVER'S PROFILE VIEW */}
         {viewUserId && (
           <RaverProfileView
             key={viewUserId}
             userId={viewUserId}
             currentUserId={myId}
-            isSelf={false}
-            added={addedIds.has(viewUserId) || !!matchFor(viewUserId)}
-            onAdd={() => addRaver(viewUserId)}
-            match={matchFor(viewUserId)}
-            onMessage={(m) => {
-              setViewUserId(null);
-              openChat(m);
-            }}
             onBack={() => setViewUserId(null)}
-            onBlocked={reloadRavers}
+            added={addedIds.has(viewUserId) || !!matches.find((m) => m.other?.user_id === viewUserId)}
+            onAdd={() => addRaver(viewUserId)}
+            match={matches.find((m) => m.other?.user_id === viewUserId)}
+            onOpenChat={openChat}
           />
         )}
 
+        {/* INBOX */}
         {!viewUserId && tab === "inbox" && (
-          <Inbox
-            title={profile.display_name}
-            matches={matches}
-            loading={inboxLoading}
-            currentUserId={myId}
-            onOpen={openChat}
-            suggestions={suggestions.slice(0, 6)}
-            addedIds={addedIds}
-            onAdd={addRaver}
-            onOpenProfile={openProfile}
-            onCompose={() => goTab("explore")}
-          />
+          <div className="p-4">
+            <Inbox
+              matches={matches}
+              loading={inboxLoading}
+              currentUserId={myId}
+              onOpenMatch={openChat}
+              onUnmatch={() => reload()}
+              reloadMatches={() => reload()}
+            />
+          </div>
         )}
 
+        {/* MY PROFILE VIEW */}
         {!viewUserId && tab === "profile" && (
-          <RaverProfileView
-            userId={myId}
-            currentUserId={myId}
-            isSelf
-            selfProfile={myProfileData}
-            added={false}
-            onAdd={() => {}}
-            onMessage={() => {}}
-            connectionsCount={matches.length}
-            onCreate={() => setCreateOpen(true)}
-            onMenu={() => setMenuOpen(true)}
-            onEdit={() => setShowForm(true)}
-            onShare={handleShareProfile}
-          />
+          <div className="p-4 space-y-6">
+            <div className="flex items-center gap-5">
+              <RaverAvatar src={profile.photo_urls?.[0]} name={profile.display_name} size={82} className="ring-2 ring-primary" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-xl font-bold text-white truncate">{profile.display_name}</h2>
+                  <button onClick={() => setShowForm(true)} className="p-1 text-white/60 hover:text-white">
+                    <MoreHorizontal size={18} />
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {profile.age} yrs · {profile.gender} · Looking for {profile.looking_for?.join(", ")}
+                </p>
+                <div className="flex gap-2 pt-2.5">
+                  <button
+                    onClick={() => setShowForm(true)}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#262626] hover:bg-[#363636] text-xs font-semibold text-white"
+                  >
+                    Edit Profile
+                  </button>
+                  <Link
+                    to="/"
+                    className="px-3.5 py-1.5 rounded-lg bg-primary/20 hover:bg-primary/30 text-primary text-xs font-semibold flex items-center gap-1"
+                  >
+                    <ArrowLeft size={12} />
+                    <span>Back to Website</span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {profile.bio && (
+              <p className="text-xs text-white/90 bg-[#121212] p-3 rounded-xl border border-white/10 leading-relaxed">
+                "{profile.bio}"
+              </p>
+            )}
+
+            {/* Loyalty & Edition Attendance Passport */}
+            <RaverEditionPassport verifiedEditionsCount={profile.verified_editions_count || 0} />
+
+            {/* My Uploaded Photos */}
+            <div>
+              <h3 className="text-xs uppercase tracking-wider text-[#a8a8a8] font-bold mb-2">My Photos</h3>
+              <div className="grid grid-cols-3 gap-1 rounded-xl overflow-hidden">
+                {profile.photo_urls?.map((url, i) => (
+                  <div key={i} className="aspect-square bg-[#1a1a1a]">
+                    <img src={url} alt="" className="w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         )}
       </main>
 
-      {/* DESKTOP RIGHT RAIL: real members only */}
-      <aside className="hidden xl:block w-[319px] pl-16 pt-10 pr-4 shrink-0">
-        <div className="sticky top-10 space-y-5">
-          <button onClick={() => goTab("profile")} className="flex items-center gap-3 w-full text-left">
+      {/* DESKTOP RIGHT SIDEBAR (SUGGESTIONS & OTOWN BACK LINK) */}
+      <aside className="hidden xl:block w-[320px] h-screen sticky top-0 px-6 pt-10 border-l border-[#262626] shrink-0">
+        <div className="space-y-5">
+          <div className="flex items-center gap-3">
             <RaverAvatar src={profile.photo_urls?.[0]} name={profile.display_name} size={44} />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold truncate">{profile.display_name}</p>
-              <p className="text-sm text-[#a8a8a8]">Your profile</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold truncate text-white">{profile.display_name}</p>
+              <p className="text-xs text-[#a8a8a8]">Active on RaveMeet</p>
             </div>
-          </button>
+            <button onClick={() => goTab("profile")} className="text-xs text-primary font-semibold hover:underline">
+              View
+            </button>
+          </div>
 
           {suggestions.length > 0 && (
-            <div>
+            <div className="pt-2">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-semibold text-[#a8a8a8]">Suggested for you</span>
-                <button onClick={() => goTab("explore")} className="text-xs font-semibold hover:text-[#a8a8a8]">
+                <span className="text-xs font-bold text-[#a8a8a8] uppercase tracking-wider">Suggested Ravers</span>
+                <button onClick={() => goTab("explore")} className="text-xs font-semibold text-primary hover:underline">
                   See all
                 </button>
               </div>
-              {suggestions.slice(0, 5).map((r) => (
-                <div key={r.user_id} className="flex items-center justify-between py-2">
-                  <button onClick={() => openProfile(r.user_id)} className="flex items-center gap-3 min-w-0 text-left">
-                    <RaverAvatar src={r.photo_urls?.[0]} name={r.display_name} size={44} />
-                    <span className="text-sm font-semibold truncate">{r.display_name}</span>
-                  </button>
-                  <button
-                    onClick={() => addRaver(r.user_id)}
-                    className="text-xs font-semibold text-[#0095f6] hover:text-white"
-                  >
-                    Add
-                  </button>
-                </div>
-              ))}
+              <div className="space-y-2">
+                {suggestions.slice(0, 5).map((r) => (
+                  <div key={r.user_id} className="flex items-center justify-between py-1">
+                    <button onClick={() => openProfile(r.user_id)} className="flex items-center gap-2.5 min-w-0 text-left">
+                      <RaverAvatar src={r.photo_urls?.[0]} name={r.display_name} size={36} />
+                      <span className="text-xs font-semibold truncate text-white max-w-[120px]">{r.display_name}</span>
+                    </button>
+                    <button
+                      onClick={() => addRaver(r.user_id)}
+                      className="text-xs font-semibold text-[#0095f6] hover:text-white"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
-          <p className="text-xs text-[#737373]">© 2026 RaveMeet · Otown Party</p>
+          <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
+            <p className="text-xs font-semibold text-white">Need tickets or vendor info?</p>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-semibold"
+            >
+              <span>Return to Otown Party</span>
+              <ExternalLink size={12} />
+            </Link>
+          </div>
+
+          <p className="text-[11px] text-[#737373]">© 2026 RaveMeet · Otown Party</p>
         </div>
       </aside>
 
-      {/* MOBILE FLOATING NAV */}
-      <nav className="md:hidden fixed left-4 right-4 bottom-4 z-40 h-[62px] rounded-full bg-[#0c1014]/95 backdrop-blur-md border border-white/10 px-2 flex items-center justify-between">
+      {/* MOBILE FLOATING NAV PILL */}
+      <nav className="md:hidden fixed left-4 right-4 bottom-4 z-40 h-[60px] rounded-full bg-[#0c1014]/95 backdrop-blur-md border border-white/10 px-2 flex items-center justify-between shadow-2xl">
         {navItems.map((n) => (
           <button
             key={n.id}
             onClick={() => goTab(n.id)}
             aria-label={n.label}
-            className={`relative flex-1 mx-0.5 h-[50px] rounded-full flex items-center justify-center transition-colors ${
-              activeTab === n.id ? "bg-[#3a3b3f] text-white" : "text-white"
+            className={`relative flex-1 mx-0.5 h-[48px] rounded-full flex items-center justify-center transition-colors ${
+              activeTab === n.id ? "bg-white/15 text-white" : "text-white/70 hover:text-white"
             }`}
           >
             {n.icon(activeTab === n.id)}
             {n.id === "inbox" && totalUnread > 0 && (
-              <span className="absolute top-1 right-5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3040] text-white text-[11px] font-semibold flex items-center justify-center">
+              <span className="absolute top-1 right-4 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3040] text-white text-[11px] font-semibold flex items-center justify-center">
                 {totalUnread}
               </span>
             )}
           </button>
         ))}
+
         <button
           onClick={() => goTab("profile")}
           aria-label="Profile"
-          className={`flex-1 mx-0.5 h-[50px] rounded-full flex items-center justify-center transition-colors ${
-            activeTab === "profile" ? "bg-[#3a3b3f]" : ""
+          className={`flex-1 mx-0.5 h-[48px] rounded-full flex items-center justify-center transition-colors ${
+            activeTab === "profile" ? "bg-white/15" : ""
           }`}
         >
           <RaverAvatar
             src={profile.photo_urls?.[0]}
             name={profile.display_name}
             size={28}
-            className={activeTab === "profile" ? "ring-2 ring-white" : ""}
+            className={activeTab === "profile" ? "ring-2 ring-primary" : ""}
           />
         </button>
       </nav>
 
-      {/* PROFILE MENU */}
-      {menuOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-end md:items-center justify-center" onClick={() => setMenuOpen(false)}>
-          <div
-            className="w-full md:w-80 bg-[#262626] rounded-t-2xl md:rounded-xl overflow-hidden divide-y divide-[#363636]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Link to="/" className="block text-center py-3.5 text-sm">
-              Back to Otown Party
-            </Link>
-            <button
-              onClick={() => supabase.auth.signOut()}
-              className="block w-full text-center py-3.5 text-sm text-[#ff3040] font-semibold"
-            >
-              Log out
-            </button>
-            <button onClick={() => setMenuOpen(false)} className="block w-full text-center py-3.5 text-sm">
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
+      {/* ACTIVE CHAT MODAL */}
       {openMatch && (
         <ChatPanel
           match={openMatch}
           currentUserId={myId}
           minimized={chatMinimized}
+          unread={0}
           onMinimize={() => setChatMinimized(true)}
-          onMaximize={() => setChatMinimized(false)}
+          onRestore={() => setChatMinimized(false)}
           onClose={() => setOpenMatch(null)}
-          onUnmatch={() => {
-            setOpenMatch(null);
-            reload();
-          }}
           onRead={() => markRead(openMatch.id)}
         />
       )}
 
+      {/* NEW MATCH POPUP */}
       {newMatch && !openMatch && (
         <NewMatchPopup
           match={newMatch}
