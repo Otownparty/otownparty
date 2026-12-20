@@ -1,92 +1,87 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Camera, Grid3x3, Loader2, Menu, MoreHorizontal, Plus, Ticket, UserSquare, Heart, MessageCircle, X } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  Grid3x3,
+  UserSquare,
+  Ticket,
+  MoreHorizontal,
+  ChevronLeft,
+  Loader2,
+  Camera,
+  X,
+  Heart,
+  MessageCircle,
+  Plus,
+} from "lucide-react";
 import RaverAvatar from "./RaverAvatar";
-import ReportDialog from "./ReportDialog";
-import { RaverEditionPassport } from "./RaverEditionPassport";
-import type { InboxMatch } from "@/hooks/usePartnerInbox";
+import RaverEditionPassport from "./RaverEditionPassport";
+import type { Raver } from "@/hooks/useRavers";
+import type { Match } from "@/hooks/useMatches";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 const db = supabase as any;
 
-type ProfileData = {
-  user_id: string;
-  display_name: string;
-  age: number | null;
-  gender?: string | null;
-  bio?: string | null;
-  looking_for?: string[] | null;
-  photo_urls: string[] | null;
-  verified_editions_count?: number | null;
-};
-
-type Post = {
+interface PostTile {
   id: string;
   content: string | null;
-  media_urls: string[] | null;
-  media_type: string | null;
+  media_urls: string[];
+  media_type: string;
   likes_count: number;
   comments_count: number;
   edition_tag: string | null;
   created_at: string;
-};
+}
 
-type Props = {
+interface Props {
   userId: string;
   currentUserId: string;
   isSelf: boolean;
-  selfProfile?: ProfileData;
-  added: boolean;
-  onAdd: () => void;
-  match?: InboxMatch | null;
-  onMessage: (m: InboxMatch) => void;
-  connectionsCount?: number;
   onBack?: () => void;
-  onCreate?: () => void;
-  onMenu?: () => void;
   onEdit?: () => void;
   onShare?: () => void;
-  onBlocked?: () => void;
-};
+  onCreate?: () => void;
+  added?: boolean;
+  match?: Match;
+  onAdd?: () => void;
+  onMessage?: (match: Match) => void;
+  connectionsCount?: number;
+  selfProfile?: Raver | null;
+}
 
-const RaverProfileView = ({
+export const RaverProfileView: React.FC<Props> = ({
   userId,
   currentUserId,
   isSelf,
-  selfProfile,
-  added,
-  onAdd,
-  match,
-  onMessage,
-  connectionsCount = 0,
   onBack,
-  onCreate,
-  onMenu,
   onEdit,
   onShare,
-  onBlocked,
-}: Props) => {
-  const [profile, setProfile] = useState<ProfileData | null>(isSelf ? selfProfile ?? null : null);
-  const [loading, setLoading] = useState(!isSelf);
-  const [posts, setPosts] = useState<Post[]>([]);
+  onCreate,
+  added,
+  match,
+  onAdd,
+  onMessage,
+  connectionsCount = 0,
+  selfProfile,
+}) => {
+  const [profile, setProfile] = useState<Raver | null>(isSelf && selfProfile ? selfProfile : null);
+  const [loading, setLoading] = useState(!profile);
   const [tab, setTab] = useState<"posts" | "photos" | "passport">("posts");
-  const [viewer, setViewer] = useState<{ url: string; post?: Post } | null>(null);
+  const [posts, setPosts] = useState<PostTile[]>([]);
   const [reporting, setReporting] = useState(false);
-
-  useEffect(() => {
-    if (isSelf && selfProfile) setProfile(selfProfile);
-  }, [isSelf, selfProfile]);
+  const [reportReason, setReportReason] = useState("");
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportSent, setReportSent] = useState(false);
+  const [viewer, setViewer] = useState<{ url: string; post?: PostTile } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      if (!isSelf) {
+      if (!isSelf || !selfProfile) {
         setLoading(true);
         const { data } = await db
           .from("partner_profiles")
           .select("*")
           .eq("user_id", userId)
-          .eq("status", "approved")
           .maybeSingle();
         if (!cancelled) {
           setProfile(data ?? null);
@@ -99,13 +94,36 @@ const RaverProfileView = ({
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(60);
-      if (!cancelled) setPosts(postData ?? []);
+
+      if (!cancelled) {
+        if (postData && postData.length > 0) {
+          setPosts(postData);
+        } else {
+          // If no posts in partner_posts yet, synthesize from profile photo_urls so the grid is never blank
+          const currentPhotos = (isSelf && selfProfile ? selfProfile.photo_urls : profile?.photo_urls) ?? [];
+          if (currentPhotos.length > 0) {
+            const synth: PostTile[] = currentPhotos.map((url, i) => ({
+              id: `reg-${userId}-${i}`,
+              content: (isSelf && selfProfile ? selfProfile.bio : profile?.bio) || "Rave Ready! 🔊✨",
+              media_urls: [url],
+              media_type: "image",
+              likes_count: 0,
+              comments_count: 0,
+              edition_tag: "Edition 20.0",
+              created_at: new Date().toISOString(),
+            }));
+            setPosts(synth);
+          } else {
+            setPosts([]);
+          }
+        }
+      }
     };
     load();
     return () => {
       cancelled = true;
     };
-  }, [userId, isSelf]);
+  }, [userId, isSelf, selfProfile]);
 
   const photos = (profile?.photo_urls ?? []).filter(Boolean);
   const postTiles = posts.filter((p) => p.media_urls?.length);
@@ -130,7 +148,7 @@ const RaverProfileView = ({
   );
 
   return (
-    <div className="text-white">
+    <div className="text-white pb-20">
       {/* Top bar */}
       <div className="sticky top-0 z-20 bg-black h-12 px-4 flex items-center justify-between">
         {isSelf ? (
@@ -139,14 +157,16 @@ const RaverProfileView = ({
           </button>
         ) : (
           <button onClick={onBack} aria-label="Back" className="p-1 -ml-1">
-            <ArrowLeft size={26} strokeWidth={1.75} />
+            <ChevronLeft size={28} strokeWidth={2} />
           </button>
         )}
-        <h1 className="text-base font-bold truncate max-w-[60%]">{profile?.display_name ?? ""}</h1>
+
+        <span className="font-semibold text-base tracking-tight truncate max-w-[200px]">
+          {profile?.display_name ?? "Profile"}
+        </span>
+
         {isSelf ? (
-          <button onClick={onMenu} aria-label="Menu" className="p-1 -mr-1">
-            <Menu size={26} strokeWidth={1.75} />
-          </button>
+          <div className="w-8" />
         ) : (
           <button onClick={() => setReporting(true)} aria-label="More" className="p-1 -mr-1">
             <MoreHorizontal size={24} />
@@ -166,7 +186,7 @@ const RaverProfileView = ({
             <div className="flex items-center gap-6">
               <RaverAvatar src={photos[0]} name={profile.display_name} size={86} />
               <div className="flex-1 flex justify-around">
-                {stat(postTiles.length, "posts")}
+                {stat(postTiles.length || photos.length, "posts")}
                 {isSelf ? stat(connectionsCount, "ravers") : stat(photos.length, "photos")}
                 {stat(profile.verified_editions_count || 0, "editions")}
               </div>
@@ -258,98 +278,75 @@ const RaverProfileView = ({
                   <Camera size={30} strokeWidth={1.5} />
                 </div>
                 <h3 className="text-2xl font-bold pt-1">{isSelf ? "Share photos" : "No posts yet"}</h3>
-                {isSelf && (
-                  <>
-                    <p className="text-sm text-[#a8a8a8]">When you share photos, they'll appear on your profile.</p>
-                    <button onClick={onCreate} className="text-sm font-semibold text-[#0095f6] hover:text-white">
-                      Share your first photo
-                    </button>
-                  </>
+                <p className="text-sm text-[#a8a8a8] max-w-xs mx-auto">
+                  {isSelf
+                    ? "When you share rave fits and festival moments, they'll appear on your profile."
+                    : "When this raver posts, their photos will appear here."}
+                </p>
+                {isSelf && onCreate && (
+                  <button onClick={onCreate} className="text-sm font-semibold text-[#0095f6] hover:underline pt-2 block mx-auto">
+                    Share your first photo
+                  </button>
                 )}
               </div>
             ))}
 
-          {tab === "photos" &&
-            (photos.length ? (
-              <div className="grid grid-cols-3 gap-[2px]">
-                {photos.map((url, i) => (
-                  <button
-                    key={i}
-                    onClick={() => setViewer({ url })}
-                    className="aspect-square bg-[#121212] overflow-hidden"
-                  >
-                    <img src={url} alt="" loading="lazy" className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-center text-sm text-[#a8a8a8] py-14">No photos.</p>
-            ))}
+          {tab === "photos" && (
+            <div className="grid grid-cols-3 gap-[2px]">
+              {photos.map((src, i) => (
+                <button
+                  key={i}
+                  onClick={() => setViewer({ url: src })}
+                  className="aspect-square bg-[#121212] overflow-hidden"
+                >
+                  <img src={src} alt="" loading="lazy" className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
 
           {tab === "passport" && isSelf && (
             <div className="p-4">
               <RaverEditionPassport
-                displayName={profile.display_name}
                 count={profile.verified_editions_count || 0}
+                displayName={profile.display_name}
               />
             </div>
           )}
         </>
       )}
 
-      {/* Photo / post viewer */}
-      <Dialog open={!!viewer} onOpenChange={(o) => !o && setViewer(null)}>
-        <DialogContent className="max-w-md p-0 bg-black border-[#262626] text-white gap-0 overflow-hidden [&>button]:hidden">
-          <DialogTitle className="sr-only">Photo</DialogTitle>
-          {viewer && (
-            <div>
-              <div className="flex items-center justify-between px-3 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <RaverAvatar src={photos[0]} name={profile?.display_name} size={32} />
-                  <span className="text-sm font-semibold">{profile?.display_name}</span>
-                </div>
-                <button onClick={() => setViewer(null)} aria-label="Close">
-                  <X size={22} />
-                </button>
+      {/* Lightbox / Post Detail View */}
+      <Dialog open={!!viewer} onOpenChange={(open) => !open && setViewer(null)}>
+        <DialogContent className="bg-[#121212] border-white/10 text-white max-w-md p-0 rounded-2xl overflow-hidden">
+          <div className="relative aspect-square bg-black">
+            {viewer?.url && <img src={viewer.url} alt="" className="w-full h-full object-cover" />}
+            <button
+              onClick={() => setViewer(null)}
+              className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          {viewer?.post && (
+            <div className="p-4 space-y-2">
+              <div className="flex items-center gap-4 text-xs font-semibold">
+                <span className="flex items-center gap-1">
+                  <Heart size={15} className="fill-[#ff3040] text-[#ff3040]" />
+                  {viewer.post.likes_count} likes
+                </span>
+                <span className="flex items-center gap-1">
+                  <MessageCircle size={15} />
+                  {viewer.post.comments_count} comments
+                </span>
               </div>
-              {viewer.post?.media_type === "video" ? (
-                <video src={viewer.url} controls playsInline className="w-full max-h-[70vh] bg-black" />
-              ) : (
-                <img src={viewer.url} alt="" className="w-full max-h-[70vh] object-contain bg-black" />
-              )}
-              {viewer.post && (
-                <div className="px-3 py-3 space-y-1.5">
-                  <div className="flex gap-4 text-sm text-[#a8a8a8]">
-                    <span className="flex items-center gap-1.5">
-                      <Heart size={16} /> {viewer.post.likes_count}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <MessageCircle size={16} /> {viewer.post.comments_count}
-                    </span>
-                  </div>
-                  {viewer.post.content && (
-                    <p className="text-sm">
-                      <span className="font-semibold mr-1.5">{profile?.display_name}</span>
-                      {viewer.post.content}
-                    </p>
-                  )}
-                </div>
+              {viewer.post.content && (
+                <p className="text-xs text-white/90 leading-relaxed">{viewer.post.content}</p>
               )}
             </div>
           )}
         </DialogContent>
       </Dialog>
-
-      {reporting && !isSelf && (
-        <ReportDialog
-          reportedUserId={userId}
-          currentUserId={currentUserId}
-          onClose={() => {
-            setReporting(false);
-            onBlocked?.();
-          }}
-        />
-      )}
     </div>
   );
 };
