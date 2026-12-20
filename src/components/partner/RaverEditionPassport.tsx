@@ -1,19 +1,26 @@
 import { Award, Flame, Info, Sparkles } from "lucide-react";
 
 interface RaverEditionPassportProps {
-  displayName: string;
+  displayName?: string;
   count?: number;
+  verifiedEditionsCount?: number;
 }
 
-export const RaverEditionPassport = ({ displayName, count = 0 }: RaverEditionPassportProps) => {
-  const getBadge = (visits: number) => {
-    if (visits >= 5) return { name: "Otown Legend", color: "from-amber-400 to-yellow-600", desc: "True rave royalty" };
-    if (visits >= 3) return { name: "Heavy Stepper", color: "from-pink-500 to-rose-600", desc: "Core party veteran" };
-    if (visits >= 1) return { name: "Rave Explorer", color: "from-sky-400 to-blue-600", desc: "Official party member" };
+export const RaverEditionPassport = ({
+  displayName = "Raver",
+  count,
+  verifiedEditionsCount,
+}: RaverEditionPassportProps) => {
+  const visits = count ?? verifiedEditionsCount ?? 0;
+
+  const getBadge = (v: number) => {
+    if (v >= 5) return { name: "Otown Legend", color: "from-amber-400 to-yellow-600", desc: "True rave royalty" };
+    if (v >= 3) return { name: "Heavy Stepper", color: "from-pink-500 to-rose-600", desc: "Core party veteran" };
+    if (v >= 1) return { name: "Rave Explorer", color: "from-sky-400 to-blue-600", desc: "Official party member" };
     return { name: "Rave Rookie", color: "from-zinc-500 to-zinc-700", desc: "Ready for the next rave" };
   };
 
-  const badge = getBadge(count);
+  const badge = getBadge(visits);
 
   return (
     <div className="bg-[#121212] border border-white/10 rounded-2xl p-5 space-y-4 shadow-xl">
@@ -37,7 +44,7 @@ export const RaverEditionPassport = ({ displayName, count = 0 }: RaverEditionPas
             <Flame size={20} />
           </div>
           <div>
-            <div className="text-2xl font-bold font-display text-primary">{count}</div>
+            <div className="text-2xl font-bold font-display text-primary">{visits}</div>
             <div className="text-[11px] text-muted-foreground">Editions Verified</div>
           </div>
         </div>
@@ -56,9 +63,11 @@ export const RaverEditionPassport = ({ displayName, count = 0 }: RaverEditionPas
       <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3.5 flex items-start gap-2.5 text-xs text-amber-200/90 leading-relaxed">
         <Info size={16} className="text-primary shrink-0 mt-0.5" />
         <div>
-          <span className="font-semibold text-primary">Official Count Notice:</span> Due to entrance gate sales and third-party ticket bookings at past editions, all attendees' official loyalty counts start afresh from the **next edition**. Check in with your ticket QR at the gate to level up your passport!
+          <span className="font-semibold text-primary">Official Count Notice:</span> Due to entrance gate sales and third-party ticket bookings at past editions, all attendees' official loyalty counts start afresh from the <strong>next edition</strong>. Check in with your ticket QR at the gate to level up your passport!
         </div>
       </div>
     </div>
   );
 };
+
+export default RaverEditionPassport;
