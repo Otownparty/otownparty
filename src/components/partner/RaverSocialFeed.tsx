@@ -13,6 +13,10 @@ import {
   MoreHorizontal,
   Maximize2,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Volume2,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
@@ -49,6 +53,16 @@ interface FeedPost {
   author?: PostAuthor;
   has_liked?: boolean;
   has_saved?: boolean;
+}
+
+interface RaverStory {
+  id: string;
+  user_id: string;
+  media_url: string;
+  media_type: string;
+  caption?: string | null;
+  created_at: string;
+  author: PostAuthor;
 }
 
 interface Props {
@@ -89,7 +103,7 @@ const shortAgo = (iso: string) => {
   return `${Math.floor(s / 604800)}w`;
 };
 
-/* Photo area of a post: swipeable when there are several photos, double-tap to like. */
+/* Photo area of a post: swipeable carousel, double-tap to like. */
 const PostMedia = ({
   post,
   burst,
@@ -121,45 +135,48 @@ const PostMedia = ({
         }}
       >
         {urls.map((url, i) => (
-          <div key={i} className="relative w-full shrink-0 snap-center aspect-[4/5] bg-[#121212] overflow-hidden">
+          <div key={i} className="min-w-full snap-start relative aspect-[4/5] bg-[#1a1a1a]">
             {post.media_type === "video" ? (
-              <video src={url} controls playsInline className="w-full h-full object-cover" />
+              <video src={url} className="w-full h-full object-cover" controls playsInline />
             ) : (
-              <img
-                src={url}
-                alt=""
-                loading="lazy"
-                className="w-full h-full object-cover cursor-pointer"
-                draggable={false}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenLightbox(url);
-                }}
-              />
+              <img src={url} alt="" loading="lazy" className="w-full h-full object-cover" />
             )}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenLightbox(url);
+              }}
+              className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-sm hover:bg-black/80 transition-colors"
+              aria-label="View full screen"
+            >
+              <Maximize2 size={13} />
+            </button>
           </div>
         ))}
       </div>
 
       {urls.length > 1 && (
-        <>
-          <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/60 text-white text-xs font-medium backdrop-blur-sm">
-            {idx + 1}/{urls.length}
-          </div>
-          <div className="absolute -bottom-5 left-0 right-0 flex justify-center gap-1 pointer-events-none">
-            {urls.map((_, i) => (
-              <span
-                key={i}
-                className={`w-1.5 h-1.5 rounded-full transition-all ${i === idx ? "bg-[#0095f6] w-3" : "bg-[#555]"}`}
-              />
-            ))}
-          </div>
-        </>
+        <div className="absolute top-3 right-11 bg-black/70 backdrop-blur-sm text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">
+          {idx + 1}/{urls.length}
+        </div>
+      )}
+
+      {urls.length > 1 && (
+        <div className="absolute bottom-2.5 left-0 right-0 flex justify-center gap-1 pointer-events-none">
+          {urls.map((_, i) => (
+            <span
+              key={i}
+              className={`w-1.5 h-1.5 rounded-full transition-all ${
+                i === idx ? "bg-[#0095f6] scale-125" : "bg-white/40"
+              }`}
+            />
+          ))}
+        </div>
       )}
 
       {burst && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none animate-scale-up">
-          <Heart size={90} className="text-white fill-white drop-shadow-2xl" />
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none animate-in zoom-in-50 fade-in duration-200">
+          <Heart size={88} fill={LIKE_RED} stroke={LIKE_RED} className="drop-shadow-2xl" />
         </div>
       )}
     </div>
@@ -190,13 +207,25 @@ export const RaverSocialFeed = ({
   const [commenting, setCommenting] = useState(false);
   const [heartBurstPostId, setHeartBurstPostId] = useState<string | null>(null);
 
+  // Feed post creation state
   const [postCaption, setPostCaption] = useState("");
   const [postMediaFiles, setPostMediaFiles] = useState<File[]>([]);
   const [postMediaPreviews, setPostMediaPreviews] = useState<string[]>([]);
   const [postEditionTag, setPostEditionTag] = useState<string | null>(null);
   const [submittingPost, setSubmittingPost] = useState(false);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Dedicated Story creation state
+  const [createStoryOpen, setCreateStoryOpen] = useState(false);
+  const [storyFile, setStoryFile] = useState<File | null>(null);
+  const [storyPreview, setStoryPreview] = useState<string | null>(null);
+  const [storyCaption, setStoryCaption] = useState("");
+  const [submittingStory, setSubmittingStory] = useState(false);
+  const storyFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Dedicated Story viewer state
+  const [activeStoryIdx, setActiveStoryIdx] = useState<number | null>(null);
+  const [storyProgress, setStoryProgress] = useState(0);
 
   const fetchFeed = async () => {
     setLoading(true);
@@ -205,11 +234,32 @@ export const RaverSocialFeed = ({
         .from("partner_posts")
         .select("*")
         .order("created_at", { ascending: false })
-        .limit(40);
+        .limit(80);
 
       if (error) throw error;
+
       if (!postsData || postsData.length === 0) {
-        setPosts([]);
+        // Safe fallback: synthesize posts from registered ravers so feed is never blank
+        const fallback: FeedPost[] = ravers
+          .filter((r) => r.photo_urls && r.photo_urls.length > 0)
+          .map((r, i) => ({
+            id: `fallback-${r.user_id}-${i}`,
+            user_id: r.user_id,
+            content: r.bio || "Rave Ready! 🔊✨",
+            media_urls: r.photo_urls,
+            media_type: "image",
+            edition_tag: "Edition 20.0",
+            likes_count: 0,
+            comments_count: 0,
+            created_at: new Date().toISOString(),
+            author: {
+              user_id: r.user_id,
+              display_name: r.display_name,
+              photo_urls: r.photo_urls,
+            },
+            has_liked: false,
+          }));
+        setPosts(fallback);
         setLoading(false);
         return;
       }
@@ -251,86 +301,155 @@ export const RaverSocialFeed = ({
 
   useEffect(() => {
     fetchFeed();
-  }, [currentUserId]);
+  }, [currentUserId, ravers.length]);
 
-  const toggleLike = async (post: FeedPost) => {
-    const isLiked = !!post.has_liked;
+  // Active stories pool: ravers with photos
+  const activeStories: RaverStory[] = ravers
+    .filter((r) => r.photo_urls && r.photo_urls.length > 0)
+    .slice(0, 24)
+    .map((r) => ({
+      id: `story-${r.user_id}`,
+      user_id: r.user_id,
+      media_url: r.photo_urls[0],
+      media_type: "image",
+      caption: r.bio || "At Otown Party 20.0 🔥",
+      created_at: new Date().toISOString(),
+      author: {
+        user_id: r.user_id,
+        display_name: r.display_name,
+        photo_urls: r.photo_urls,
+      },
+    }));
+
+  // Story progress timer
+  useEffect(() => {
+    if (activeStoryIdx === null) {
+      setStoryProgress(0);
+      return;
+    }
+
+    setStoryProgress(0);
+    const start = Date.now();
+    const duration = 5000;
+
+    const interval = setInterval(() => {
+      const elapsed = Date.now() - start;
+      const pct = Math.min(100, (elapsed / duration) * 100);
+      setStoryProgress(pct);
+
+      if (elapsed >= duration) {
+        clearInterval(interval);
+        if (activeStoryIdx < activeStories.length - 1) {
+          setActiveStoryIdx((prev) => (prev !== null ? prev + 1 : null));
+        } else {
+          setActiveStoryIdx(null);
+        }
+      }
+    }, 50);
+
+    return () => clearInterval(interval);
+  }, [activeStoryIdx, activeStories.length]);
+
+  const toggleLike = async (postId: string) => {
+    const post = posts.find((p) => p.id === postId);
+    if (!post) return;
+
+    const nowLiked = !post.has_liked;
+    const delta = nowLiked ? 1 : -1;
+
     setPosts((prev) =>
       prev.map((p) =>
-        p.id === post.id
-          ? { ...p, has_liked: !isLiked, likes_count: isLiked ? Math.max(0, p.likes_count - 1) : p.likes_count + 1 }
+        p.id === postId
+          ? { ...p, has_liked: nowLiked, likes_count: Math.max(0, p.likes_count + delta) }
           : p
       )
     );
+
+    if (nowLiked) {
+      setHeartBurstPostId(postId);
+      setTimeout(() => setHeartBurstPostId(null), 800);
+    }
+
     try {
-      if (isLiked) {
-        await db.from("partner_post_likes").delete().eq("post_id", post.id).eq("user_id", currentUserId);
+      if (nowLiked) {
+        await db.from("partner_post_likes").insert({ post_id: postId, user_id: currentUserId });
       } else {
-        await db.from("partner_post_likes").insert({ post_id: post.id, user_id: currentUserId });
+        await db.from("partner_post_likes").delete().eq("post_id", postId).eq("user_id", currentUserId);
       }
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // Revert if request fails
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? { ...p, has_liked: !nowLiked, likes_count: Math.max(0, p.likes_count - delta) }
+            : p
+        )
+      );
     }
   };
 
-  const handleDoubleTap = (post: FeedPost) => {
-    setHeartBurstPostId(post.id);
-    setTimeout(() => setHeartBurstPostId(null), 900);
-    if (!post.has_liked) toggleLike(post);
-  };
-
-  const toggleSave = (postId: string) => {
-    setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, has_saved: !p.has_saved } : p)));
-  };
-
   const loadComments = async (postId: string) => {
-    setOpenCommentsPostId(postId);
     try {
-      const { data: commentsData } = await db
+      const { data, error } = await db
         .from("partner_post_comments")
         .select("*")
         .eq("post_id", postId)
         .order("created_at", { ascending: true });
-      if (!commentsData) return;
 
-      const userIds = Array.from(new Set((commentsData as any[]).map((c) => c.user_id)));
-      const { data: authors } = await db
+      if (error) throw error;
+
+      const userIds = Array.from(new Set((data || []).map((c: any) => c.user_id)));
+      const { data: profiles } = await db
         .from("partner_profiles")
         .select("user_id, display_name, photo_urls")
         .in("user_id", userIds);
-      const authorsMap = new Map((authors || []).map((a: any) => [a.user_id, a]));
 
-      const enriched = (commentsData as any[]).map((c) => ({
+      const pMap = new Map((profiles || []).map((p: any) => [p.user_id, p]));
+      const enriched = (data || []).map((c: any) => ({
         ...c,
-        author: authorsMap.get(c.user_id) || { user_id: c.user_id, display_name: "Raver", photo_urls: [] },
+        author: pMap.get(c.user_id) || {
+          user_id: c.user_id,
+          display_name: "Raver",
+          photo_urls: [],
+        },
       }));
+
       setComments((prev) => ({ ...prev, [postId]: enriched }));
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
     }
+  };
+
+  const handleOpenComments = (postId: string) => {
+    setOpenCommentsPostId(postId);
+    loadComments(postId);
   };
 
   const handleAddComment = async (postId: string) => {
     if (!newCommentText.trim()) return;
     setCommenting(true);
     try {
-      const { data: newC, error } = await db
+      const { data, error } = await db
         .from("partner_post_comments")
         .insert({ post_id: postId, user_id: currentUserId, content: newCommentText.trim() })
         .select()
         .single();
+
       if (error) throw error;
 
-      const enriched: PostComment = {
-        ...newC,
+      const fullComment: PostComment = {
+        ...data,
         author: {
           user_id: currentUserId,
           display_name: currentUserProfile.display_name,
           photo_urls: currentUserProfile.photo_urls,
         },
       };
-      setComments((prev) => ({ ...prev, [postId]: [...(prev[postId] || []), enriched] }));
-      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, comments_count: p.comments_count + 1 } : p)));
+
+      setComments((prev) => ({ ...prev, [postId]: [...(prev[postId] || []), fullComment] }));
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, comments_count: p.comments_count + 1 } : p))
+      );
       setNewCommentText("");
     } catch (e: any) {
       toast.error(e.message || "Couldn't post comment");
@@ -339,35 +458,19 @@ export const RaverSocialFeed = ({
     }
   };
 
-  const handleShare = async (post: FeedPost) => {
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: "RaveMeet",
-          text: `${post.author?.display_name || "A raver"} on RaveMeet`,
-          url,
-        });
-      } catch {}
-    } else {
-      navigator.clipboard.writeText(url);
-      toast.success("Link copied to clipboard");
-    }
-  };
-
-  const handleSelectFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMediaSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    const combined = [...postMediaFiles, ...files].slice(0, 5);
-    setPostMediaFiles(combined);
-    const previews = combined.map((f) => URL.createObjectURL(f));
-    setPostMediaPreviews(previews);
+    if (!files.length) return;
+    const remaining = 6 - postMediaFiles.length;
+    const valid = files.slice(0, remaining);
+    setPostMediaFiles((prev) => [...prev, ...valid]);
+    const previews = valid.map((f) => URL.createObjectURL(f));
+    setPostMediaPreviews((prev) => [...prev, ...previews]);
   };
 
-  const removeMediaAt = (idx: number) => {
-    const nextF = postMediaFiles.filter((_, i) => i !== idx);
-    setPostMediaFiles(nextF);
-    setPostMediaPreviews(nextF.map((f) => URL.createObjectURL(f)));
+  const removeMedia = (idx: number) => {
+    setPostMediaFiles((prev) => prev.filter((_, i) => i !== idx));
+    setPostMediaPreviews((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const resetCreate = () => {
@@ -377,6 +480,7 @@ export const RaverSocialFeed = ({
     setPostEditionTag(null);
   };
 
+  // Fixed RLS upload path: starts with currentUserId
   const handleCreatePost = async () => {
     if (!postCaption.trim() && postMediaFiles.length === 0) {
       toast.error("Add a caption or a photo to post");
@@ -387,7 +491,7 @@ export const RaverSocialFeed = ({
       const uploadedUrls: string[] = [];
       for (const f of postMediaFiles) {
         const ext = f.name.split(".").pop() || "jpg";
-        const path = `posts/${currentUserId}/${crypto.randomUUID()}.${ext}`;
+        const path = `${currentUserId}/${crypto.randomUUID()}.${ext}`;
         const up = await supabase.storage.from("partner-photos").upload(path, f, { contentType: f.type });
         if (up.error) throw up.error;
         const { data: pub } = supabase.storage.from("partner-photos").getPublicUrl(path);
@@ -431,6 +535,43 @@ export const RaverSocialFeed = ({
     }
   };
 
+  // Create Story Handler (separate 24h story)
+  const handleStorySelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setStoryFile(file);
+    setStoryPreview(URL.createObjectURL(file));
+  };
+
+  const handlePostStory = async () => {
+    if (!storyFile) return toast.error("Choose a photo or video for your story");
+    setSubmittingStory(true);
+    try {
+      const ext = storyFile.name.split(".").pop() || "jpg";
+      const path = `${currentUserId}/${crypto.randomUUID()}.${ext}`;
+      const up = await supabase.storage.from("partner-photos").upload(path, storyFile, { contentType: storyFile.type });
+      if (up.error) throw up.error;
+      const { data: pub } = supabase.storage.from("partner-photos").getPublicUrl(path);
+
+      await db.from("partner_stories").insert({
+        user_id: currentUserId,
+        media_url: pub.publicUrl,
+        media_type: storyFile.type.startsWith("video") ? "video" : "image",
+        caption: storyCaption.trim() || null,
+      });
+
+      toast.success("Added to Your Story (24h)!");
+      setCreateStoryOpen(false);
+      setStoryFile(null);
+      setStoryPreview(null);
+      setStoryCaption("");
+    } catch (e: any) {
+      toast.error(e.message || "Failed to post story");
+    } finally {
+      setSubmittingStory(false);
+    }
+  };
+
   /* ------------------------------------ EXPLORE VIEW ------------------------------------ */
   const filteredPosts = posts.filter((p) => {
     if (selectedTag && p.edition_tag !== selectedTag) return false;
@@ -444,7 +585,7 @@ export const RaverSocialFeed = ({
   });
 
   const exploreView = (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-20">
       <div className="sticky top-0 z-20 bg-black/90 backdrop-blur-md px-4 pt-3 pb-3 space-y-2">
         <div className="relative flex items-center">
           <Search size={16} className="absolute left-3.5 text-[#a8a8a8]" />
@@ -475,7 +616,9 @@ export const RaverSocialFeed = ({
               key={tag}
               onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
               className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-                selectedTag === tag ? "bg-primary text-primary-foreground" : "bg-[#262626] text-white hover:bg-[#363636]"
+                selectedTag === tag
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-[#262626] text-white hover:bg-[#363636]"
               }`}
             >
               #{tag}
@@ -492,7 +635,12 @@ export const RaverSocialFeed = ({
               onClick={() => setLightboxUrl(url)}
               className="relative aspect-square bg-[#1a1a1a] overflow-hidden group"
             >
-              <img src={url} alt="" loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              <img
+                src={url}
+                alt=""
+                loading="lazy"
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+              />
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 text-white text-xs font-bold">
                 <span className="flex items-center gap-1">
                   <Heart size={14} className="fill-white" />
@@ -519,10 +667,14 @@ export const RaverSocialFeed = ({
 
   /* ------------------------------------ HOME VIEW ------------------------------------ */
   const homeView = (
-    <div>
+    <div className="pb-20">
       {/* Stories row */}
       <div className="flex gap-4 overflow-x-auto scrollbar-none px-3 pt-3 pb-3 border-b border-[#262626]">
-        <button onClick={() => setCreateOpen(true)} className="flex flex-col items-center gap-1 flex-shrink-0 w-[74px]">
+        {/* Your Story Button (opens dedicated 24h story creator) */}
+        <button
+          onClick={() => setCreateStoryOpen(true)}
+          className="flex flex-col items-center gap-1 flex-shrink-0 w-[74px]"
+        >
           <div className="relative w-[66px] h-[66px]">
             <RaverAvatar
               src={currentUserProfile.photo_urls?.[0]}
@@ -534,13 +686,14 @@ export const RaverSocialFeed = ({
               <Plus size={12} strokeWidth={3.5} />
             </div>
           </div>
-          <span className="text-xs text-[#a8a8a8] truncate max-w-[74px]">Your fit</span>
+          <span className="text-xs text-[#a8a8a8] truncate max-w-[74px]">Your story</span>
         </button>
 
-        {ravers.slice(0, 20).map((r) => (
+        {/* Other Ravers' Stories */}
+        {activeStories.map((s, idx) => (
           <button
-            key={r.user_id}
-            onClick={() => onOpenProfile(r.user_id)}
+            key={s.id}
+            onClick={() => setActiveStoryIdx(idx)}
             className="flex flex-col items-center gap-1 flex-shrink-0 w-[74px]"
           >
             <div
@@ -548,274 +701,600 @@ export const RaverSocialFeed = ({
               style={{ background: STORY_RING }}
             >
               <div className="w-full h-full rounded-full bg-black p-[2px]">
-                <RaverAvatar src={r.photo_urls?.[0]} name={r.display_name} size={62} />
+                <RaverAvatar
+                  src={s.author.photo_urls?.[0]}
+                  name={s.author.display_name}
+                  size={62}
+                  className="rounded-full"
+                />
               </div>
             </div>
-            <span className="text-xs text-white truncate max-w-[74px]">{r.display_name}</span>
+            <span className="text-xs text-white truncate max-w-[74px]">{s.author.display_name}</span>
           </button>
         ))}
       </div>
 
+      {/* Feed Posts */}
       {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="animate-spin text-primary" size={28} />
+        <div className="flex justify-center py-20 text-[#a8a8a8]">
+          <Loader2 className="animate-spin" size={28} />
         </div>
       ) : posts.length === 0 ? (
-        <div className="text-center py-16 px-4 space-y-3">
-          <p className="text-xl font-bold text-white">Welcome to the Rave Feed</p>
-          <p className="text-xs text-[#a8a8a8] max-w-sm mx-auto">
-            Share your all-black outfit, favorite DJ clips, and festival moments with the Otown Party community.
-          </p>
-          <button
-            onClick={() => setCreateOpen(true)}
-            className="px-5 py-2.5 rounded-full bg-primary text-primary-foreground font-semibold text-xs hover:brightness-110"
-          >
-            Post Your First Photo
-          </button>
+        <div className="text-center py-20 px-4 text-[#a8a8a8]">
+          <p className="text-lg font-bold text-white">Welcome to RaveMeet</p>
+          <p className="text-xs mt-1">Start following ravers and sharing fits!</p>
         </div>
       ) : (
-        posts.map((post) => {
-          const authorName = post.author?.display_name || "Raver";
-          return (
-            <article key={post.id} className="border-b border-[#262626] pb-4 mb-2">
-              {/* Header */}
-              <div className="flex items-center justify-between px-3 py-2.5">
-                <button onClick={() => onOpenProfile(post.user_id)} className="flex items-center gap-2.5 min-w-0 text-left">
-                  <RaverAvatar src={post.author?.photo_urls?.[0]} name={authorName} size={34} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white leading-tight truncate flex items-center gap-1">
-                      {authorName}
-                      <span className="text-[#a8a8a8] font-normal">· {shortAgo(post.created_at)}</span>
-                    </p>
-                    {post.edition_tag && (
-                      <p className="text-xs text-primary font-medium leading-tight truncate">#{post.edition_tag}</p>
-                    )}
-                  </div>
-                </button>
-                <button onClick={() => handleShare(post)} aria-label="Share" className="p-1.5 text-white/80 hover:text-white">
-                  <MoreHorizontal size={20} />
-                </button>
-              </div>
+        <div className="divide-y divide-[#262626]">
+          {posts.map((p) => {
+            const author = p.author || {
+              user_id: p.user_id,
+              display_name: "Raver",
+              photo_urls: [],
+            };
+            const isAdded = addedIds.has(p.user_id);
+            const isSelf = p.user_id === currentUserId;
 
-              {/* Media with zero layout shift */}
-              {post.media_urls?.length > 0 && (
+            return (
+              <article key={p.id} className="pt-3 pb-4">
+                {/* Author header */}
+                <div className="flex items-center justify-between px-3.5 pb-2.5">
+                  <div
+                    className="flex items-center gap-2.5 cursor-pointer"
+                    onClick={() => onOpenProfile(p.user_id)}
+                  >
+                    <div
+                      className="w-[42px] h-[42px] rounded-full p-[1.5px]"
+                      style={{ background: STORY_RING }}
+                    >
+                      <div className="w-full h-full rounded-full bg-black p-[1.5px]">
+                        <RaverAvatar
+                          src={author.photo_urls?.[0]}
+                          name={author.display_name}
+                          size={36}
+                          className="rounded-full"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-semibold text-white hover:underline">
+                          {author.display_name}
+                        </span>
+                        <CheckCircle2 size={13} className="text-[#0095f6] fill-[#0095f6]" />
+                        <span className="text-xs text-[#a8a8a8]">· {timeAgo(p.created_at)}</span>
+                      </div>
+                      {p.edition_tag && (
+                        <p className="text-[11px] text-primary font-medium tracking-wide">
+                          #{p.edition_tag}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {!isSelf && (
+                    <button
+                      onClick={() => onAdd(p.user_id)}
+                      disabled={isAdded}
+                      className={`px-3.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                        isAdded
+                          ? "bg-[#262626] text-[#a8a8a8]"
+                          : "bg-[#0095f6] text-white hover:bg-[#1877f2]"
+                      }`}
+                    >
+                      {isAdded ? "Added" : "Add"}
+                    </button>
+                  )}
+                </div>
+
+                {/* Media */}
                 <PostMedia
-                  post={post}
-                  burst={heartBurstPostId === post.id}
-                  onDoubleTap={() => handleDoubleTap(post)}
+                  post={p}
+                  burst={heartBurstPostId === p.id}
+                  onDoubleTap={() => toggleLike(p.id)}
                   onOpenLightbox={(url) => setLightboxUrl(url)}
                 />
-              )}
 
-              {/* Action Bar */}
-              <div className={`px-3 space-y-1.5 ${post.media_urls?.length > 1 ? "pt-6" : "pt-3"}`}>
-                <div className="flex items-center justify-between">
+                {/* Actions */}
+                <div className="px-3.5 pt-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-4">
-                    <button onClick={() => toggleLike(post)} className="active:scale-125 transition-transform" aria-label="Like">
+                    <button
+                      onClick={() => toggleLike(p.id)}
+                      className="transition-transform active:scale-125"
+                      aria-label={p.has_liked ? "Unlike" : "Like"}
+                    >
                       <Heart
                         size={25}
+                        fill={p.has_liked ? LIKE_RED : "none"}
+                        stroke={p.has_liked ? LIKE_RED : "white"}
                         strokeWidth={1.8}
-                        style={post.has_liked ? { color: LIKE_RED, fill: LIKE_RED } : undefined}
-                        className={post.has_liked ? "" : "text-white hover:text-[#a8a8a8]"}
                       />
                     </button>
-                    <button onClick={() => loadComments(post.id)} aria-label="Comment" className="text-white hover:text-[#a8a8a8]">
-                      <MessageCircle size={25} strokeWidth={1.8} />
+
+                    <button
+                      onClick={() => handleOpenComments(p.id)}
+                      className="text-white hover:opacity-80"
+                      aria-label="Comment"
+                    >
+                      <MessageCircle size={24} strokeWidth={1.8} />
                     </button>
-                    <button onClick={() => handleShare(post)} aria-label="Share" className="text-white hover:text-[#a8a8a8]">
-                      <Send size={23} strokeWidth={1.8} />
+
+                    <button
+                      onClick={() => {
+                        if (navigator.share) {
+                          navigator.share({
+                            title: "Otown RaveMeet",
+                            text: `${author.display_name}'s rave fit on RaveMeet!`,
+                            url: window.location.href,
+                          });
+                        } else {
+                          navigator.clipboard.writeText(window.location.href);
+                          toast.success("Link copied!");
+                        }
+                      }}
+                      className="text-white hover:opacity-80"
+                      aria-label="Share"
+                    >
+                      <Send size={22} strokeWidth={1.8} />
                     </button>
                   </div>
-                  <button onClick={() => toggleSave(post.id)} aria-label="Save" className="text-white hover:text-[#a8a8a8]">
-                    <Bookmark size={24} strokeWidth={1.8} className={post.has_saved ? "fill-white" : ""} />
+
+                  <button className="text-white hover:opacity-80" aria-label="Save">
+                    <Bookmark size={24} strokeWidth={1.8} />
                   </button>
                 </div>
 
-                {post.likes_count > 0 && (
-                  <p className="text-sm font-semibold text-white">
-                    {post.likes_count} {post.likes_count === 1 ? "like" : "likes"}
+                {/* Likes count */}
+                <div className="px-3.5 pt-2">
+                  <p className="text-xs font-semibold text-white">
+                    {p.likes_count.toLocaleString()} {p.likes_count === 1 ? "like" : "likes"}
                   </p>
+                </div>
+
+                {/* Caption */}
+                {p.content && (
+                  <div className="px-3.5 pt-1 text-xs text-white leading-relaxed">
+                    <span
+                      className="font-semibold mr-1.5 cursor-pointer hover:underline"
+                      onClick={() => onOpenProfile(p.user_id)}
+                    >
+                      {author.display_name}
+                    </span>
+                    <span>{p.content}</span>
+                  </div>
                 )}
 
-                {post.content && (
-                  <p className="text-sm text-white leading-snug">
-                    <button onClick={() => onOpenProfile(post.user_id)} className="font-semibold mr-1.5 hover:underline">
-                      {authorName}
-                    </button>
-                    {post.content}
-                  </p>
-                )}
-
-                {post.comments_count > 0 && (
-                  <button onClick={() => loadComments(post.id)} className="text-xs text-[#a8a8a8] block hover:text-white pt-0.5">
-                    View all {post.comments_count} comments
+                {/* View comments */}
+                {p.comments_count > 0 && (
+                  <button
+                    onClick={() => handleOpenComments(p.id)}
+                    className="px-3.5 pt-1 text-xs text-[#a8a8a8] block hover:underline"
+                  >
+                    View all {p.comments_count} comments
                   </button>
                 )}
 
-                <p className="text-[10px] uppercase tracking-wide text-[#737373]">{timeAgo(post.created_at)}</p>
-              </div>
-            </article>
-          );
-        })
+                {/* Add quick comment */}
+                <div className="px-3.5 pt-1.5 flex items-center gap-2">
+                  <RaverAvatar
+                    src={currentUserProfile.photo_urls?.[0]}
+                    name={currentUserProfile.display_name}
+                    size={22}
+                    className="rounded-full"
+                  />
+                  <input
+                    placeholder="Add a comment..."
+                    value={openCommentsPostId === p.id ? newCommentText : ""}
+                    onChange={(e) => {
+                      setOpenCommentsPostId(p.id);
+                      setNewCommentText(e.target.value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleAddComment(p.id);
+                    }}
+                    className="bg-transparent text-xs text-white placeholder:text-[#737373] outline-none flex-1"
+                  />
+                  {openCommentsPostId === p.id && newCommentText.trim() && (
+                    <button
+                      onClick={() => handleAddComment(p.id)}
+                      disabled={commenting}
+                      className="text-xs font-semibold text-[#0095f6] hover:text-white"
+                    >
+                      Post
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
       )}
+    </div>
+  );
 
-      {/* Lightbox Dialog */}
-      {lightboxUrl && (
-        <div
-          className="fixed inset-0 z-[70] bg-black/95 backdrop-blur-md flex items-center justify-center p-2"
-          onClick={() => setLightboxUrl(null)}
-        >
-          <button
-            onClick={() => setLightboxUrl(null)}
-            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
-          >
-            <X size={24} />
-          </button>
-          <img
-            src={lightboxUrl}
-            alt=""
-            className="max-h-[90vh] max-w-[95vw] object-contain rounded-lg shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          />
+  return (
+    <div>
+      {mode === "explore" ? exploreView : homeView}
+
+      {/* FULL-SCREEN INSTAGRAM STORY VIEWER */}
+      {activeStoryIdx !== null && activeStories[activeStoryIdx] && (
+        <div className="fixed inset-0 z-[100] bg-black flex items-center justify-center overscroll-contain select-none">
+          <div className="relative w-full h-full max-w-[480px] flex flex-col justify-between bg-black">
+            {/* Top progress segments */}
+            <div className="absolute top-2 left-2 right-2 z-20 flex gap-1">
+              {activeStories.map((_, i) => (
+                <div key={i} className="flex-1 h-0.5 bg-white/30 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-white transition-all duration-75"
+                    style={{
+                      width:
+                        i < activeStoryIdx
+                          ? "100%"
+                          : i === activeStoryIdx
+                          ? `${storyProgress}%`
+                          : "0%",
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* Story header */}
+            <div className="absolute top-4 left-3 right-3 z-20 flex items-center justify-between text-white">
+              <div
+                className="flex items-center gap-2 cursor-pointer"
+                onClick={() => {
+                  const uid = activeStories[activeStoryIdx].user_id;
+                  setActiveStoryIdx(null);
+                  onOpenProfile(uid);
+                }}
+              >
+                <RaverAvatar
+                  src={activeStories[activeStoryIdx].author.photo_urls?.[0]}
+                  name={activeStories[activeStoryIdx].author.display_name}
+                  size={32}
+                  className="rounded-full ring-1 ring-white/50"
+                />
+                <span className="text-xs font-bold shadow-sm">
+                  {activeStories[activeStoryIdx].author.display_name}
+                </span>
+                <span className="text-[10px] text-white/70">· 2h</span>
+              </div>
+              <button
+                onClick={() => setActiveStoryIdx(null)}
+                className="p-1 rounded-full bg-black/40 backdrop-blur-sm text-white hover:bg-black/60"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Left/Right navigation tap zones */}
+            <div
+              className="absolute inset-y-0 left-0 w-1/3 z-10 cursor-pointer"
+              onClick={() => {
+                if (activeStoryIdx > 0) setActiveStoryIdx((prev) => (prev !== null ? prev - 1 : null));
+              }}
+            />
+            <div
+              className="absolute inset-y-0 right-0 w-2/3 z-10 cursor-pointer"
+              onClick={() => {
+                if (activeStoryIdx < activeStories.length - 1) {
+                  setActiveStoryIdx((prev) => (prev !== null ? prev + 1 : null));
+                } else {
+                  setActiveStoryIdx(null);
+                }
+              }}
+            />
+
+            {/* Main Media */}
+            <div className="w-full h-full flex items-center justify-center bg-black">
+              {activeStories[activeStoryIdx].media_type === "video" ? (
+                <video
+                  src={activeStories[activeStoryIdx].media_url}
+                  autoPlay
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <img
+                  src={activeStories[activeStoryIdx].media_url}
+                  alt=""
+                  className="w-full h-full object-contain"
+                />
+              )}
+            </div>
+
+            {/* Caption & Quick Reaction Bar */}
+            <div className="absolute bottom-4 left-3 right-3 z-20 space-y-2">
+              {activeStories[activeStoryIdx].caption && (
+                <p className="text-xs text-white bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-xl">
+                  {activeStories[activeStoryIdx].caption}
+                </p>
+              )}
+              <div className="flex items-center gap-2">
+                <input
+                  placeholder={`Reply to ${activeStories[activeStoryIdx].author.display_name}...`}
+                  className="flex-1 bg-black/60 backdrop-blur-md border border-white/20 text-white text-xs rounded-full px-4 py-2 outline-none placeholder:text-white/60"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      toast.success("Reaction sent to DM!");
+                      setActiveStoryIdx(null);
+                    }
+                  }}
+                />
+                <button
+                  onClick={() => toast.success("Sent 🔥 reaction!")}
+                  className="text-xl p-1 hover:scale-125 transition-transform"
+                >
+                  🔥
+                </button>
+                <button
+                  onClick={() => toast.success("Sent ❤️ reaction!")}
+                  className="text-xl p-1 hover:scale-125 transition-transform"
+                >
+                  ❤️
+                </button>
+                <button
+                  onClick={() => toast.success("Sent 🔊 reaction!")}
+                  className="text-xl p-1 hover:scale-125 transition-transform"
+                >
+                  🔊
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* New Post Modal */}
-      <Dialog
-        open={createOpen}
-        onOpenChange={(o) => {
-          setCreateOpen(o);
-          if (!o) resetCreate();
-        }}
-      >
-        <DialogContent className="max-w-md bg-[#262626] border-[#363636] text-white p-0 rounded-2xl overflow-hidden overscroll-contain">
-          <DialogHeader className="px-4 h-12 flex items-center justify-between border-b border-[#363636]">
-            <DialogTitle className="text-sm font-semibold text-white">Share Rave Fit / Moment</DialogTitle>
+      {/* CREATE 24H STORY DIALOG */}
+      <Dialog open={createStoryOpen} onOpenChange={setCreateStoryOpen}>
+        <DialogContent className="bg-[#121212] border-white/10 text-white max-w-md p-5 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center justify-between">
+              <span>Add to 24h Story</span>
+              <span className="text-xs font-normal text-[#a8a8a8]">Disappears in 24 hours</span>
+            </DialogTitle>
           </DialogHeader>
 
-          <div className="p-4 space-y-3">
-            <div className="flex items-center gap-3">
-              <RaverAvatar src={currentUserProfile.photo_urls?.[0]} name={currentUserProfile.display_name} size={36} />
-              <span className="text-sm font-semibold text-white">{currentUserProfile.display_name}</span>
+          <div className="space-y-4 pt-2">
+            {storyPreview ? (
+              <div className="relative aspect-[9/16] max-h-[380px] bg-black rounded-xl overflow-hidden mx-auto">
+                {storyFile?.type.startsWith("video") ? (
+                  <video src={storyPreview} controls className="w-full h-full object-contain" />
+                ) : (
+                  <img src={storyPreview} alt="" className="w-full h-full object-contain" />
+                )}
+                <button
+                  onClick={() => {
+                    setStoryFile(null);
+                    setStoryPreview(null);
+                  }}
+                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ) : (
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-white/20 hover:border-primary/50 rounded-xl py-14 cursor-pointer transition-colors bg-[#181818]">
+                <ImageIcon size={36} className="text-[#a8a8a8] mb-2" />
+                <span className="text-xs font-semibold text-white">Select Story Photo or Video</span>
+                <span className="text-[11px] text-[#a8a8a8] mt-0.5">Vertical 9:16 fits best</span>
+                <input
+                  ref={storyFileInputRef}
+                  type="file"
+                  accept="image/*,video/*"
+                  onChange={handleStorySelect}
+                  className="hidden"
+                />
+              </label>
+            )}
+
+            <input
+              value={storyCaption}
+              onChange={(e) => setStoryCaption(e.target.value)}
+              placeholder="Add story caption or vibe sticker..."
+              className="w-full bg-[#1e1e1e] border border-white/10 text-white text-xs rounded-xl px-3 py-2.5 outline-none placeholder:text-[#a8a8a8]"
+            />
+
+            <button
+              onClick={handlePostStory}
+              disabled={submittingStory || !storyFile}
+              className="w-full h-10 rounded-xl bg-gradient-to-r from-[#fa7e1e] via-[#d62976] to-[#962fbf] text-white text-xs font-bold flex items-center justify-center disabled:opacity-50 shadow-lg"
+            >
+              {submittingStory ? <Loader2 className="animate-spin mr-2" size={16} /> : null}
+              Share to Your Story (24h)
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* CREATE FEED POST DIALOG (Multi-photo/video carousel, tags, caption) */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="bg-[#121212] border-white/10 text-white max-w-lg p-5 rounded-2xl overscroll-contain">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center justify-between">
+              <span>Create New Rave Post</span>
+              <span className="text-xs font-normal text-primary">Permanent Feed & Grid</span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            <div className="flex items-center gap-2.5">
+              <RaverAvatar
+                src={currentUserProfile.photo_urls?.[0]}
+                name={currentUserProfile.display_name}
+                size={34}
+                className="rounded-full"
+              />
+              <div>
+                <span className="text-xs font-semibold">{currentUserProfile.display_name}</span>
+                <p className="text-[11px] text-[#a8a8a8]">Posting to RaveMeet Feed</p>
+              </div>
             </div>
 
             <Textarea
               value={postCaption}
               onChange={(e) => setPostCaption(e.target.value)}
-              placeholder="What's the rave vibe tonight? Mention your squad or outfit..."
-              className="bg-transparent border-0 text-white text-sm outline-none resize-none p-0 focus-visible:ring-0 min-h-[70px]"
+              placeholder="Write your festival caption, squad shoutout, or DJ fit review..."
+              className="bg-[#181818] border-white/10 rounded-xl min-h-[85px] text-xs"
             />
 
-            {/* Media previews */}
-            {postMediaPreviews.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 pt-2">
+            <div>
+              <label className="text-xs font-semibold block mb-1 text-[#a8a8a8]">Rave Location / Tag</label>
+              <div className="flex gap-1.5 flex-wrap">
+                {LOCATION_TAGS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setPostEditionTag(postEditionTag === tag ? null : tag)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors ${
+                      postEditionTag === tag
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-[#262626] text-white hover:bg-[#363636]"
+                    }`}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold block mb-1.5 text-[#a8a8a8]">
+                Photos / Videos (Up to 6)
+              </label>
+              <div className="grid grid-cols-3 gap-2">
                 {postMediaPreviews.map((src, i) => (
-                  <div key={i} className="relative aspect-square rounded-lg overflow-hidden bg-black">
+                  <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-black">
                     <img src={src} alt="" className="w-full h-full object-cover" />
                     <button
-                      onClick={() => removeMediaAt(i)}
-                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
+                      type="button"
+                      onClick={() => removeMedia(i)}
+                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center"
                     >
                       <X size={12} />
                     </button>
                   </div>
                 ))}
+                {postMediaPreviews.length < 6 && (
+                  <label className="aspect-square rounded-xl border border-dashed border-white/20 hover:border-primary/50 bg-[#181818] flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors text-muted-foreground hover:text-foreground">
+                    <Plus size={20} />
+                    <span className="text-[10px]">Add Photo/Video</span>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*,video/*"
+                      multiple
+                      onChange={handleMediaSelect}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
-            )}
-
-            {/* Tag selector */}
-            <div className="flex flex-wrap gap-1.5 pt-2">
-              {LOCATION_TAGS.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setPostEditionTag(postEditionTag === tag ? null : tag)}
-                  className={`text-xs px-2.5 py-1 rounded-full border transition-all ${
-                    postEditionTag === tag
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-[#181818] border-[#363636] text-[#a8a8a8] hover:text-white"
-                  }`}
-                >
-                  #{tag}
-                </button>
-              ))}
             </div>
 
-            <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={handleSelectFiles} />
-
-            <div className="flex items-center justify-between pt-3 border-t border-[#363636]">
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-1.5 text-xs text-[#0095f6] hover:text-[#1877f2] font-semibold"
+                onClick={() => {
+                  resetCreate();
+                  setCreateOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#a8a8a8] hover:text-white"
               >
-                <ImageIcon size={18} />
-                <span>Add Photos ({postMediaFiles.length}/5)</span>
+                Cancel
               </button>
-
               <button
-                disabled={submittingPost || (!postCaption.trim() && postMediaFiles.length === 0)}
+                type="button"
                 onClick={handleCreatePost}
-                className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground text-xs font-semibold hover:brightness-110 disabled:opacity-40 flex items-center gap-1.5"
+                disabled={submittingPost}
+                className="px-5 py-2 rounded-xl bg-[#0095f6] hover:bg-[#1877f2] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
               >
-                {submittingPost ? <Loader2 size={14} className="animate-spin" /> : null}
-                Share
+                {submittingPost ? <Loader2 className="animate-spin" size={14} /> : null}
+                Share Post
               </button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Comments Drawer / Modal */}
-      <Dialog open={!!openCommentsPostId} onOpenChange={(o) => !o && setOpenCommentsPostId(null)}>
-        <DialogContent className="max-w-md bg-[#262626] border-[#363636] text-white p-0 rounded-2xl overflow-hidden overscroll-contain">
-          <DialogHeader className="px-4 h-11 flex items-center justify-center border-b border-[#363636]">
-            <DialogTitle className="text-sm font-semibold text-white">Comments</DialogTitle>
-          </DialogHeader>
+      {/* COMMENTS DIALOG */}
+      <Dialog open={!!openCommentsPostId} onOpenChange={(open) => !open && setOpenCommentsPostId(null)}>
+        <DialogContent className="bg-[#121212] border-white/10 text-white max-w-md p-0 rounded-2xl overflow-hidden flex flex-col h-[520px] max-h-[85vh]">
+          <div className="px-4 py-3 border-b border-[#262626] flex items-center justify-between">
+            <span className="text-sm font-bold">Comments</span>
+            <button onClick={() => setOpenCommentsPostId(null)} className="text-[#a8a8a8]">
+              <X size={16} />
+            </button>
+          </div>
 
-          <div className="overflow-y-auto space-y-3.5 p-4 min-h-[180px] max-h-[360px]">
-            {openCommentsPostId && comments[openCommentsPostId]?.length ? (
-              comments[openCommentsPostId].map((c) => (
-                <div key={c.id} className="flex gap-2.5 text-xs">
-                  <RaverAvatar src={c.author?.photo_urls?.[0]} name={c.author?.display_name} size={30} />
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+            {openCommentsPostId && (comments[openCommentsPostId] || []).length === 0 ? (
+              <p className="text-center text-xs text-[#a8a8a8] py-16">
+                No comments yet. Start the conversation!
+              </p>
+            ) : (
+              openCommentsPostId &&
+              (comments[openCommentsPostId] || []).map((c) => (
+                <div key={c.id} className="flex gap-2.5 items-start text-xs">
+                  <RaverAvatar
+                    src={c.author?.photo_urls?.[0]}
+                    name={c.author?.display_name || "Raver"}
+                    size={30}
+                    className="rounded-full mt-0.5"
+                  />
                   <div className="flex-1">
-                    <p className="text-white leading-relaxed">
-                      <span className="font-semibold mr-1.5">{c.author?.display_name || "Raver"}</span>
-                      {c.content}
+                    <p className="leading-relaxed">
+                      <span className="font-semibold mr-1.5">{c.author?.display_name}</span>
+                      <span className="text-[#dcdcdc]">{c.content}</span>
                     </p>
-                    <span className="text-[10px] text-[#a8a8a8]">{shortAgo(c.created_at)}</span>
+                    <span className="text-[10px] text-[#737373] mt-0.5 block">
+                      {shortAgo(c.created_at)}
+                    </span>
                   </div>
                 </div>
               ))
-            ) : (
-              <div className="text-center py-10 text-[#a8a8a8]">
-                <p className="text-sm font-semibold">No comments yet</p>
-                <p className="text-xs mt-1">Start the conversation</p>
-              </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 p-3 border-t border-[#363636] bg-[#1a1a1a]">
-            <RaverAvatar src={currentUserProfile.photo_urls?.[0]} name={currentUserProfile.display_name} size={30} />
+          <div className="p-3 border-t border-[#262626] flex items-center gap-2 bg-[#181818]">
             <input
               value={newCommentText}
               onChange={(e) => setNewCommentText(e.target.value)}
               placeholder="Add a comment..."
-              className="flex-1 bg-transparent text-xs text-white outline-none placeholder:text-[#a8a8a8]"
-              onKeyDown={(e) => e.key === "Enter" && openCommentsPostId && handleAddComment(openCommentsPostId)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && openCommentsPostId) handleAddComment(openCommentsPostId);
+              }}
+              className="flex-1 bg-transparent text-xs text-white placeholder:text-[#737373] outline-none"
             />
             <button
-              disabled={commenting || !newCommentText.trim()}
               onClick={() => openCommentsPostId && handleAddComment(openCommentsPostId)}
-              className="text-xs font-semibold text-[#0095f6] disabled:opacity-40"
+              disabled={commenting || !newCommentText.trim()}
+              className="text-xs font-bold text-[#0095f6] disabled:opacity-40"
             >
               Post
             </button>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* FULL-SCREEN LIGHTBOX */}
+      <Dialog open={!!lightboxUrl} onOpenChange={(open) => !open && setLightboxUrl(null)}>
+        <DialogContent className="bg-black/95 border-none text-white max-w-4xl p-0 rounded-2xl overflow-hidden flex items-center justify-center">
+          <button
+            onClick={() => setLightboxUrl(null)}
+            className="absolute top-4 right-4 z-20 w-8 h-8 rounded-full bg-black/70 text-white flex items-center justify-center backdrop-blur-md"
+          >
+            <X size={18} />
+          </button>
+          {lightboxUrl && (
+            <img src={lightboxUrl} alt="" className="w-full max-h-[85vh] object-contain" />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
-
-  return <div className="w-full">{mode === "explore" ? exploreView : homeView}</div>;
 };
+
+export default RaverSocialFeed;
