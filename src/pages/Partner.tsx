@@ -28,8 +28,6 @@ import {
   ArrowLeft,
   Plus,
   Home,
-  Search,
-  Send,
   LogOut,
   ShieldCheck,
   Compass,
@@ -99,7 +97,6 @@ const Partner = () => {
   const [tab, setTab] = useState<"home" | "explore" | "inbox" | "profile">("home");
   const [viewUserId, setViewUserId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [openMatch, setOpenMatch] = useState<InboxMatch | null>(null);
   const [chatMinimized, setChatMinimized] = useState(false);
 
@@ -622,7 +619,7 @@ const Partner = () => {
           </button>
         </div>
 
-        {/* BOTTOM SIDEBAR LINKS: PROMINENT OTOWN PARTY RETURN BUTTON */}
+        {/* BOTTOM SIDEBAR: PROMINENT OTOWN PARTY RETURN BUTTON */}
         <div className="space-y-2 pt-4 border-t border-[#262626]">
           <Link
             to="/"
@@ -649,7 +646,7 @@ const Partner = () => {
           tab === "home" && !viewUserId ? "max-w-[470px]" : "max-w-[620px]"
         }`}
       >
-        {/* MOBILE TOP BAR (AVAILABLE ON ALL VIEWS) WITH DIRECT "BACK TO OTOWN" BUTTON */}
+        {/* MOBILE TOP BAR (ON ALL VIEWS) WITH DIRECT "BACK TO OTOWN" BUTTON */}
         <div className="md:hidden sticky top-0 z-30 bg-black/90 backdrop-blur-md h-12 px-4 flex items-center justify-between border-b border-white/10">
           <Link
             to="/"
@@ -700,16 +697,20 @@ const Partner = () => {
           />
         )}
 
-        {/* INBOX */}
+        {/* INBOX - FULLY WIRED TO PREVENT ANY BLANK SCREEN OR UNDEFINED PROPS */}
         {!viewUserId && tab === "inbox" && (
           <div className="p-4">
             <Inbox
+              title="Rave Messages"
               matches={matches}
               loading={inboxLoading}
               currentUserId={myId}
-              onOpenMatch={openChat}
-              onUnmatch={() => reload()}
-              reloadMatches={() => reload()}
+              onOpen={openChat}
+              suggestions={suggestions}
+              addedIds={addedIds}
+              onAdd={addRaver}
+              onOpenProfile={openProfile}
+              onCompose={() => goTab("explore")}
             />
           </div>
         )}
