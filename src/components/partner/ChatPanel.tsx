@@ -63,6 +63,11 @@ const ChatPanel = ({
   const [clip, setClip] = useState<{ blob: Blob; url: string; secs: number } | null>(null);
   const [sendingVoice, setSendingVoice] = useState(false);
   const [sendingPhoto, setSendingPhoto] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [sendingText, setSendingText] = useState(false);
+  const readRef = useRef(onRead);
+  readRef.current = onRead;
 
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -75,14 +80,28 @@ const ChatPanel = ({
   const photo = match.other?.photo_urls?.[0];
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(false);
     db.from("partner_messages")
       .select("*")
       .eq("match_id", match.id)
       .order("created_at", { ascending: true })
-      .then(({ data }: any) => setMessages(data ?? []));
+      .then(({ data, error }: any) => {
+        if (cancelled) return;
+        setLoadError(!!error);
+        setMessages((current) => {
+          const merged = new Map<string, Message>();
+          [...(data ?? []), ...current].forEach((message) => merged.set(message.id, message));
+          return [...merged.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+        });
+        setLoading(false);
+      }).catch(() => {
+        if (!cancelled) { setLoadError(true); setLoading(false); }
+      });
 
     const ch = supabase
-      .channel(`chat-${match.id}`)
+      .channel(`chat-${match.id}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         {
@@ -98,6 +117,7 @@ const ChatPanel = ({
       .subscribe();
 
     return () => {
+      cancelled = true;
       supabase.removeChannel(ch);
     };
   }, [match.id]);
@@ -105,22 +125,23 @@ const ChatPanel = ({
   useEffect(() => {
     if (!minimized) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-      onRead();
+      readRef.current?.();
     }
   }, [messages.length, minimized]);
 
   const send = async (text?: string) => {
     const content = (text ?? draft).trim();
-    if (!content) return;
-    if (!text) setDraft("");
-
+    if (!content || sendingText) return;
+    setSendingText(true);
+    try {
     const { data, error } = await db
       .from("partner_messages")
       .insert({ match_id: match.id, sender_id: currentUserId, content: content.slice(0, 500) })
       .select()
       .single();
 
-    if (error) return toast.error("Message didn't send. Please try again.");
+    if (error) throw error;
+    if (!text) setDraft("");
 
     setMessages((m) => (m.some((x) => x.id === data.id) ? m : [...m, data]));
 
@@ -129,6 +150,9 @@ const ChatPanel = ({
         body: { message_id: data.id, origin: window.location.origin },
       })
       .catch(() => {});
+    } catch {
+      toast.error("Message didn't send. Please try again.");
+    } finally { setSendingText(false); }
   };
 
   useEffect(() => {
@@ -253,6 +277,7 @@ const ChatPanel = ({
     return (
       <button
         onClick={onRestore}
+        aria-label={`Restore chat with ${name}`}
         className="fixed bottom-24 sm:bottom-5 right-4 sm:right-5 z-50 flex items-center gap-2.5 pl-1.5 pr-4 py-1.5 rounded-full bg-[#181818] border border-primary/40 shadow-2xl animate-fade-up hover:border-primary"
       >
         <RaverAvatar src={photo} name={name} size={36} />
@@ -298,8 +323,10 @@ const ChatPanel = ({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2.5">
-        {messages.length === 0 && (
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-2.5">
+        {loading && <p role="status" className="text-center text-sm text-muted-foreground">Loading messages...</p>}
+        {loadError && <p role="alert" className="text-center text-sm text-muted-foreground">Couldn't load messages. Close and reopen this chat to retry.</p>}
+        {!loading && !loadError && messages.length === 0 && (
           <div className="text-center py-6 space-y-2">
             <RaverAvatar src={photo} name={name} size={72} className="mx-auto" />
             <p className="font-display font-bold text-lg text-white">You and {name} connected! 🎉</p>
@@ -397,12 +424,14 @@ const ChatPanel = ({
               }
             }}
             placeholder="Message..."
+            aria-label="Message"
             className="flex-1 bg-[#262626] border-white/10 text-white text-xs h-9 rounded-full px-3.5 focus-visible:ring-primary/40"
           />
 
           {draft.trim() ? (
             <button
               onClick={() => send()}
+              disabled={sendingText}
               className="p-1.5 text-primary hover:brightness-110"
               aria-label="Send"
             >
@@ -421,13 +450,13 @@ const ChatPanel = ({
       )}
 
       {showProfile && match.other && (
-        <ProfileSheet raver={match.other as any} onClose={() => setShowProfile(false)} />
+        <ProfileSheet profile={{ ...match.other, age: match.other.age ?? null }} onClose={() => setShowProfile(false)} />
       )}
 
       {showReport && (
         <ReportDialog
           reportedUserId={otherUserId}
-          reportedName={name}
+          currentUserId={currentUserId}
           onClose={() => setShowReport(false)}
         />
       )}

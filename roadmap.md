@@ -20,3 +20,5 @@
 
 - [x] Add new categories in both vendor sections and verify validation and registration visibility
 - [x] Unlock existing vendor category names and deletion, preserving registration history; authenticated browser checks in both sections and 15 tests passed, save tested with simulated writes to avoid changing live settings
+
+- [x] Fix RaveMeet chat callback/profile/report mismatches and duplicate active-chat subscriptions; desktop/mobile preview controls passed with a simulated conversation, and two regression tests passed

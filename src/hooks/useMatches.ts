@@ -1,34 +1,15 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { InboxMatch } from "./usePartnerInbox";
 
 const db = supabase as any;
 
-export type Match = {
-  id: string;
-  user_a: string;
-  user_b: string;
-  chat_expires_at: string | null;
-  created_at: string;
-  other: {
-    user_id: string;
-    display_name: string;
-    age?: number;
-    photo_urls: string[];
-    bio?: string;
-    gender?: string;
-    looking_for?: string[];
-  } | null;
+export type Match = InboxMatch & {
   otherUser?: {
     user_id: string;
     display_name: string;
     photo_urls: string[];
   };
-  lastMessage: {
-    content: string;
-    sender_id: string;
-    created_at: string;
-  } | null;
-  unread: number;
 };
 
 export type Message = {

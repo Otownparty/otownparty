@@ -26,7 +26,8 @@ import Inbox from "@/components/partner/Inbox";
 import ChatPanel from "@/components/partner/ChatPanel";
 import NewMatchPopup from "@/components/partner/NewMatchPopup";
 import { useRavers, type Raver } from "@/hooks/useRavers";
-import { useMatches, type Match } from "@/hooks/useMatches";
+import type { Match } from "@/hooks/useMatches";
+import { usePartnerInbox } from "@/hooks/usePartnerInbox";
 
 const db = supabase as any;
 
@@ -65,19 +66,18 @@ export default function Partner() {
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
 
   // Data Hooks
-  const { ravers, loading: raversLoading, addedIds, addRaver } = useRavers(session?.user?.id);
+  const { ravers, loading: raversLoading, addedIds, add: addRaver } = useRavers(session?.user?.id);
+  const [activeMatch, setActiveMatch] = useState<Match | null>(null);
+  const [chatMinimized, setChatMinimized] = useState(false);
   const {
     matches,
     loading: matchesLoading,
-    activeMatch,
-    setActiveMatch,
     newMatch,
-    dismissNewMatch,
-    sendMessage,
-    sending,
-    activeMessages,
-    messagesLoading,
-  } = useMatches(session?.user?.id);
+    clearNewMatch: dismissNewMatch,
+    markRead,
+  } = usePartnerInbox(session?.user?.id, chatMinimized ? null : activeMatch?.id ?? null);
+
+  useEffect(() => { setChatMinimized(false); }, [activeMatch?.id]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -703,7 +703,7 @@ export default function Partner() {
             selfProfile={inspectUserId === myId ? profile : null}
             onBack={() => setInspectUserId(null)}
             added={addedIds.has(inspectUserId)}
-            match={matches.find((m) => m.otherUser?.user_id === inspectUserId)}
+            match={matches.find((m) => m.other?.user_id === inspectUserId)}
             onAdd={() => addRaver(inspectUserId)}
             onMessage={(m) => setActiveMatch(m)}
           />
@@ -814,13 +814,15 @@ export default function Partner() {
       {/* ACTIVE CHAT OVERLAY */}
       {activeMatch && (
         <ChatPanel
+          key={activeMatch.id}
           match={activeMatch}
           currentUserId={myId}
           onClose={() => setActiveMatch(null)}
-          messages={activeMessages}
-          loading={messagesLoading}
-          onSendMessage={sendMessage}
-          sending={sending}
+          minimized={chatMinimized}
+          unread={matches.find((m) => m.id === activeMatch.id)?.unread ?? 0}
+          onMinimize={() => setChatMinimized(true)}
+          onRestore={() => setChatMinimized(false)}
+          onRead={() => { void markRead(activeMatch.id); }}
         />
       )}
 
@@ -828,8 +830,8 @@ export default function Partner() {
       {newMatch && (
         <NewMatchPopup
           match={newMatch}
-          onDismiss={dismissNewMatch}
-          onOpenChat={() => {
+          onKeepBrowsing={dismissNewMatch}
+          onSayHi={() => {
             setActiveMatch(newMatch);
             dismissNewMatch();
           }}

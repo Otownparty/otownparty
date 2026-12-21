@@ -9,7 +9,7 @@ export type InboxMatch = {
   user_b: string;
   chat_expires_at: string | null;
   created_at: string;
-  other: { user_id: string; display_name: string; age: number; photo_urls: string[]; bio: string; gender?: string; looking_for?: string[] } | null;
+  other: { user_id: string; display_name: string; age?: number | null; photo_urls: string[]; bio?: string | null; gender?: string | null; looking_for?: string[] | null } | null;
   lastMessage: { content: string; sender_id: string; created_at: string } | null;
   unread: number;
 };

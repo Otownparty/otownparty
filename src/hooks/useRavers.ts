@@ -13,6 +13,7 @@ export type Raver = {
   looking_for: string[] | null;
   photo_urls: string[];
   created_at: string;
+  verified_editions_count?: number;
 };
 
 /**
