@@ -920,7 +920,7 @@ export const RaverSocialFeed = ({
       {/* FULL-SCREEN INSTAGRAM STORY VIEWER */}
       {activeStoryIdx !== null && activeStories[activeStoryIdx] && (
         <div className="fixed inset-0 z-[100] bg-black flex items-center justify-center overscroll-contain select-none">
-          <div className="relative w-full h-full max-w-[480px] flex flex-col justify-between bg-black">
+          <div className="relative w-full h-full md:max-w-[480px] flex flex-col justify-between bg-black">
             {/* Top progress segments */}
             <div className="absolute top-2 left-2 right-2 z-20 flex gap-1">
               {activeStories.map((_, i) => (

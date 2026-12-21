@@ -618,7 +618,7 @@ export default function Partner() {
       </aside>
 
       {/* MAIN CONTAINER */}
-      <main className="w-full max-w-[480px] md:ml-64 lg:mr-72 min-h-screen border-x border-[#262626] flex flex-col">
+      <main className="w-full min-w-0 md:max-w-[480px] md:ml-64 lg:mr-72 min-h-screen border-x border-[#262626] flex flex-col">
         {/* MOBILE TOP BAR */}
         <div className="sticky top-0 z-30 bg-black/95 backdrop-blur-md h-12 px-4 flex items-center justify-between border-b border-[#262626] md:hidden">
           <Link

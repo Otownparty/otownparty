@@ -59,16 +59,16 @@ const Inbox = ({
   const sorted = safeMatches.filter((m) => !q || m.other?.display_name?.toLowerCase().includes(q));
 
   return (
-    <div className="text-white max-w-lg mx-auto">
+    <div className="w-full min-w-0 px-4 pb-28 text-foreground">
       {/* Header */}
-      <div className="h-12 px-2 flex items-center justify-between border-b border-white/10 mb-3">
-        <h1 className="text-base font-bold text-white flex items-center gap-2">
-          <MessageSquare size={18} className="text-primary" />
+      <div className="h-16 flex items-center justify-between border-b border-border mb-4">
+        <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
+          <MessageSquare size={22} className="text-primary" />
           {title}
         </h1>
         {onCompose && (
-          <button onClick={onCompose} aria-label="Find people" className="p-1.5 text-white/80 hover:text-white">
-            <SquarePen size={20} />
+          <button onClick={onCompose} aria-label="Find people" className="p-3 text-foreground/80 hover:text-primary">
+            <SquarePen size={24} />
           </button>
         )}
       </div>
@@ -81,7 +81,7 @@ const Inbox = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search conversations..."
-            className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#1e1e1e] border border-white/10 text-sm placeholder:text-[#a8a8a8] outline-none text-white focus:border-primary/50"
+            className="w-full h-12 pl-9 pr-3 rounded-xl bg-muted border border-border text-base placeholder:text-muted-foreground outline-none text-foreground focus:border-primary/50"
           />
         </div>
       </div>
@@ -108,14 +108,14 @@ const Inbox = ({
               <button
                 key={m.id}
                 onClick={() => handleOpen(m)}
-                className="w-full flex items-center gap-3 px-3.5 py-3 text-left hover:bg-white/5 transition-colors"
+                className="w-full flex items-center gap-3 px-3.5 py-4 text-left hover:bg-primary/5 transition-colors"
               >
-                <RaverAvatar src={m.other?.photo_urls?.[0]} name={m.other?.display_name} size={48} />
+                <RaverAvatar src={m.other?.photo_urls?.[0]} name={m.other?.display_name} size={56} />
                 <div className="flex-1 min-w-0">
-                  <p className={`text-sm truncate ${unread ? "font-bold text-white" : "font-semibold text-white/90"}`}>
+                  <p className={`text-base truncate ${unread ? "font-bold text-foreground" : "font-semibold text-foreground/90"}`}>
                     {m.other?.display_name ?? "Raver"}
                   </p>
-                  <p className={`text-xs truncate ${unread ? "text-primary font-semibold" : "text-[#a8a8a8]"}`}>
+                  <p className={`text-sm truncate ${unread ? "text-primary font-semibold" : "text-muted-foreground"}`}>
                     {preview(m, currentUserId)}
                     <span className="font-normal text-[#737373]">
                       {" · "}
@@ -133,7 +133,7 @@ const Inbox = ({
       {/* Suggested Ravers */}
       {!q && safeSuggestions.length > 0 && (
         <div className="pt-6">
-          <h2 className="px-1 pb-2 text-xs font-bold uppercase tracking-wider text-[#a8a8a8]">Suggested to Add</h2>
+          <h2 className="px-1 pb-3 text-sm font-bold uppercase tracking-wider text-muted-foreground">Suggested to Add</h2>
           <div className="space-y-1.5 bg-[#121212] rounded-2xl border border-white/10 p-2">
             {safeSuggestions.slice(0, 6).map((r) => (
               <div key={r.user_id} className="flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-white/5">
@@ -141,10 +141,10 @@ const Inbox = ({
                   onClick={() => onOpenProfile?.(r.user_id)}
                   className="flex items-center gap-3 flex-1 min-w-0 text-left"
                 >
-                  <RaverAvatar src={r.photo_urls?.[0]} name={r.display_name} size={42} />
+                  <RaverAvatar src={r.photo_urls?.[0]} name={r.display_name} size={48} />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">{r.display_name}</p>
-                    <p className="text-xs text-[#a8a8a8] truncate">
+                    <p className="text-base font-semibold text-foreground truncate">{r.display_name}</p>
+                    <p className="text-sm text-muted-foreground truncate">
                       {safeAdded.has(r.user_id) ? "Added" : "Mutual connection waiting"}
                     </p>
                   </div>
@@ -152,7 +152,7 @@ const Inbox = ({
                 {!safeAdded.has(r.user_id) && onAdd && (
                   <button
                     onClick={() => onAdd(r.user_id)}
-                    className="text-xs font-semibold text-white bg-[#0095f6] hover:bg-[#1877f2] rounded-lg px-3.5 h-7 transition-colors"
+                    className="text-sm font-semibold text-accent-foreground bg-accent hover:bg-primary rounded-lg px-4 h-11 shrink-0 transition-colors"
                   >
                     Add
                   </button>
