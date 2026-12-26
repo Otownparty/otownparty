@@ -28,6 +28,7 @@ import NewMatchPopup from "@/components/partner/NewMatchPopup";
 import { useRavers, type Raver } from "@/hooks/useRavers";
 import type { Match } from "@/hooks/useMatches";
 import { usePartnerInbox } from "@/hooks/usePartnerInbox";
+import { requestRaveMeetCode } from "@/lib/ravemeet-auth";
 
 const db = supabase as any;
 
@@ -126,13 +127,9 @@ export default function Partner() {
     if (!email.trim() || !email.includes("@")) return toast.error("Enter a valid email");
     setAuthLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim().toLowerCase(),
-        options: { shouldCreateUser: true },
-      });
-      if (error) throw error;
+      await requestRaveMeetCode(email);
       setAuthStep("otp");
-      toast.success("Verification code sent to your email!");
+      toast.success("Otown Party sent your verification code. Check your email.");
     } catch (e: any) {
       toast.error(e.message || "Couldn't send code");
     } finally {
@@ -141,7 +138,7 @@ export default function Partner() {
   };
 
   const handleVerifyOtp = async () => {
-    if (!otp.trim()) return toast.error("Enter the 6-digit code");
+    if (!/^\d{6,8}$/.test(otp.trim())) return toast.error("Enter the verification code from your email");
     setAuthLoading(true);
     try {
       const { data, error } = await supabase.auth.verifyOtp({
@@ -323,10 +320,12 @@ export default function Partner() {
                 <div className="space-y-3.5">
                   <Input
                     type="text"
-                    placeholder="Enter 6-digit code"
+                    placeholder="Enter verification code"
                     value={otp}
                     onChange={(e) => setOtp(e.target.value)}
-                    maxLength={6}
+                    maxLength={8}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     className="bg-[#181818] border-white/10 h-11 rounded-xl text-center text-lg tracking-widest font-mono"
                   />
                   <Button

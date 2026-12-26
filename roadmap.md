@@ -22,3 +22,6 @@
 - [x] Unlock existing vendor category names and deletion, preserving registration history; authenticated browser checks in both sections and 15 tests passed, save tested with simulated writes to avoid changing live settings
 
 - [x] Fix RaveMeet chat callback/profile/report mismatches and duplicate active-chat subscriptions; desktop/mobile preview controls passed with a simulated conversation, and two regression tests passed
+
+- [x] Restore RaveMeet OTP emails through the existing Resend sender; six regression tests passed, real signup email accepted by Resend and Cloudflare-origin CORS checks passed
+- [ ] Verify RaveMeet sign-in on the updated Cloudflare deployment — waits on owner redeployment and entering the emailed code; direct public-page check returned 403
